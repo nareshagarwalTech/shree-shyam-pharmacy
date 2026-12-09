@@ -5,8 +5,10 @@ import { NextResponse } from 'next/server';
  *
  * Hits the Supabase REST API with the anon key to reset the project's
  * inactivity timer (free-tier projects auto-pause after ~7 days of no
- * activity). Wired to a Vercel Cron in `vercel.json` — fires every 2 days
- * at 03:00 UTC (well inside the 7-day pause window).
+ * activity). Two independent schedulers call it:
+ *   - Vercel Cron in `vercel.json`, daily at 03:00 UTC
+ *   - GitHub Actions `.github/workflows/keepalive.yml`, every 6 hours
+ * Supabase asks for "a few requests per day", so we ping several times a day.
  *
  * Can also be hit manually (GET) as a lightweight health probe.
  *
@@ -26,6 +28,9 @@ import { NextResponse } from 'next/server';
  *   prevent that from happening in the first place.
  */
 export const dynamic = 'force-dynamic';
+
+// Tables read on every ping. customers stays first (its count is `rows`).
+const KEEPALIVE_TABLES = ['customers', 'sales_transactions', 'daily_entries', 'cheques'] as const;
 
 export async function GET(req: Request) {
   const started = Date.now();
@@ -53,35 +58,48 @@ export async function GET(req: Request) {
   }
 
   try {
-    const res = await fetch(
-      `${supabaseUrl}/rest/v1/customers?select=id&limit=1`,
-      {
-        method: 'HEAD',
-        headers: {
-          apikey: anonKey,
-          Authorization: `Bearer ${anonKey}`,
-          Prefer: 'count=exact',
-        },
-        cache: 'no-store',
-      },
+    // Run a real read (GET, not HEAD) against several core tables so Supabase
+    // sees genuine database activity. A single HEAD count every 2 days was not
+    // enough to stop the project pausing in late 2026.
+    const results = await Promise.all(
+      KEEPALIVE_TABLES.map(async (table) => {
+        const res = await fetch(`${supabaseUrl}/rest/v1/${table}?select=id&limit=1`, {
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${anonKey}`,
+            Prefer: 'count=exact',
+          },
+          cache: 'no-store',
+        });
+        const range = res.headers.get('content-range') || '';
+        return {
+          table,
+          status: res.status,
+          ok: res.ok,
+          rows: Number(range.split('/').pop() || 0),
+        };
+      }),
     );
-    if (!res.ok) {
+
+    const failed = results.filter((r) => !r.ok);
+    if (failed.length > 0) {
       return NextResponse.json(
         {
           ok: false,
-          error: `Supabase responded ${res.status}`,
+          error: `Supabase responded ${failed.map((f) => `${f.table}=${f.status}`).join(', ')}`,
+          tables: results,
           at: new Date().toISOString(),
           ms: Date.now() - started,
         },
         { status: 502 },
       );
     }
-    // Content-Range header looks like `0-0/355` — the total is what we care about.
-    const range = res.headers.get('content-range') || '';
-    const rows = Number(range.split('/').pop() || 0);
+
     return NextResponse.json({
       ok: true,
-      rows,
+      // Kept for backwards compatibility with earlier probes: customers count.
+      rows: results[0].rows,
+      tables: results,
       at: new Date().toISOString(),
       ms: Date.now() - started,
     });
