@@ -4,6 +4,8 @@ import { createContext, useContext, useState, useEffect, ReactNode } from 'react
 
 interface AuthContextType {
   isAuthenticated: boolean;
+  /** Signed token from /api/login, sent as a Bearer token to server routes. */
+  token: string | null;
   /** Returns true on success, false on bad password, throws on network/server error. */
   login: (password: string) => Promise<boolean>;
   logout: () => void;
@@ -18,15 +20,17 @@ const SESSION_KEY = 'pharmacy_session';
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [token, setToken] = useState<string | null>(null);
 
   useEffect(() => {
     // Check if user has valid session
     const session = localStorage.getItem(SESSION_KEY);
     if (session) {
       try {
-        const { expiry } = JSON.parse(session);
+        const { expiry, token: storedToken } = JSON.parse(session);
         if (typeof expiry === 'number' && Date.now() < expiry) {
           setIsAuthenticated(true);
+          setToken(typeof storedToken === 'string' ? storedToken : null);
         } else {
           localStorage.removeItem(SESSION_KEY);
         }
@@ -53,14 +57,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const json = await res.json().catch(() => ({}));
       throw new Error(json?.error || 'Login failed');
     }
-    const session = { expiry: Date.now() + SESSION_DURATION };
+    const json = await res.json().catch(() => ({}));
+    const newToken: string | null = typeof json?.token === 'string' ? json.token : null;
+    const session = { expiry: Date.now() + SESSION_DURATION, token: newToken };
     localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    setToken(newToken);
     setIsAuthenticated(true);
     return true;
   };
 
   const logout = () => {
     localStorage.removeItem(SESSION_KEY);
+    setToken(null);
     setIsAuthenticated(false);
   };
 
@@ -73,7 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ isAuthenticated, login, logout }}>
+    <AuthContext.Provider value={{ isAuthenticated, token, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

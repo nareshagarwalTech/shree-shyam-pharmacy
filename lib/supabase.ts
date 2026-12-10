@@ -543,3 +543,61 @@ export interface DailyBookSummaryRow {
   entry_count: number;
 }
 
+
+// ---------------------------------------------------------------------------
+// Customer ordering app (migration 028). These tables have RLS ENABLED and are
+// NOT readable with the browser anon key: the staff dashboard reaches them
+// through /api/online-orders (service-role key, staff token required).
+// Keep in sync with mobile/src/lib/supabase.ts.
+// ---------------------------------------------------------------------------
+
+export type AppOrderStatus =
+  | 'placed'
+  | 'quoted'
+  | 'confirmed'
+  | 'ready'
+  | 'out_for_delivery'
+  | 'completed'
+  | 'cancelled';
+
+export type AppPaymentStatus = 'unpaid' | 'claimed' | 'paid' | 'refunded';
+
+export interface AppOrder {
+  id: string;
+  order_no: number;
+  user_id: string;
+  status: AppOrderStatus;
+  fulfilment: 'pickup' | 'delivery';
+  payment_method: 'upi' | 'cash';
+  payment_status: AppPaymentStatus;
+  items_text: string | null;
+  prescription_paths: string[];
+  customer_note: string | null;
+  delivery_address: string | null;
+  contact_name: string | null;
+  contact_phone: string | null;
+  quoted_amount: number | null;
+  delivery_fee: number | null;
+  staff_note: string | null;
+  upi_ref: string | null;
+  cancel_reason: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Shape returned by GET /api/online-orders. */
+export interface AppOrderWithFiles extends AppOrder {
+  prescription_urls: string[];
+}
+
+export interface AppSettings {
+  id: number;
+  upi_id: string | null;
+  upi_payee_name: string | null;
+  delivery_fee: number | null;
+  free_delivery_above: number | null;
+  store_phone: string | null;
+  store_hours: string | null;
+  ordering_open: boolean;
+  updated_at: string;
+}

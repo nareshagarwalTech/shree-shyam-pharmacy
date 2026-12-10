@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
 
+import { issueStaffToken } from '@/lib/staff-token';
+
+const TOKEN_TTL_MS = { staff: 24 * 60 * 60 * 1000, manager: 12 * 60 * 60 * 1000 } as const;
+
 /**
  * POST /api/login
  *
@@ -36,5 +40,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: 'Incorrect password' }, { status: 401 });
   }
 
-  return NextResponse.json({ ok: true, tier });
+  // Signed token lets server routes that use the service-role key (e.g.
+  // /api/online-orders) verify the caller logged in.
+  const token = issueStaffToken(tier, TOKEN_TTL_MS[tier]);
+  return NextResponse.json({ ok: true, tier, token });
 }
