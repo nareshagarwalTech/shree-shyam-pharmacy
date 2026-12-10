@@ -3,7 +3,7 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals';
 const config = [
   ...nextCoreWebVitals,
   {
-    ignores: ['.next/**', 'node_modules/**', 'out/**', 'build/**', 'public/icons/**'],
+    ignores: ['.next/**', 'node_modules/**', 'out/**', 'build/**', 'public/icons/**', 'mobile/**'],
   },
   {
     // eslint-plugin-react-hooks 7 (shipped with Next 16) added strict new rules

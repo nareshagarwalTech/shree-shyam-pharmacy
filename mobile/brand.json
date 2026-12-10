@@ -1,0 +1,12 @@
+{
+  "displayName": "Parchi",
+  "tagline": "Medicines from Shree Shyam Pharmacy",
+  "pharmacyName": "Shree Shyam Pharmacy",
+  "pharmacyAddress": "Dharam Karan Rd, Divyashakti Apartments, Ameerpet, Hyderabad 500016",
+  "pharmacyPhone": "919100855455",
+  "bundleId": "com.shreeshyampharmacy.app",
+  "scheme": "shreeshyampharmacy",
+  "primaryColor": "#10b981",
+  "primaryDark": "#047857",
+  "splashBackground": "#ecfdf5"
+}

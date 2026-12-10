@@ -1,0 +1,62 @@
+import type { ExpoConfig } from 'expo/config';
+
+import brand from './brand.json';
+
+// To rename the app, change `displayName` in brand.json. The bundle ID stays
+// pharmacy-based (com.shreeshyampharmacy.app) so a rename never needs a new
+// store listing.
+const config: ExpoConfig = {
+  name: brand.displayName,
+  slug: 'shree-shyam-pharmacy',
+  version: '0.1.0',
+  orientation: 'portrait',
+  icon: './assets/images/icon.png',
+  scheme: brand.scheme,
+  userInterfaceStyle: 'light',
+  ios: {
+    bundleIdentifier: brand.bundleId,
+    supportsTablet: false,
+    infoPlist: {
+      LSApplicationQueriesSchemes: ['upi', 'tez', 'phonepe', 'paytmmp'],
+      ITSAppUsesNonExemptEncryption: false,
+    },
+  },
+  android: {
+    package: brand.bundleId,
+    adaptiveIcon: {
+      backgroundColor: brand.splashBackground,
+      foregroundImage: './assets/images/android-icon-foreground.png',
+      backgroundImage: './assets/images/android-icon-background.png',
+      monochromeImage: './assets/images/android-icon-monochrome.png',
+    },
+    predictiveBackGestureEnabled: false,
+  },
+  web: {
+    output: 'single',
+    favicon: './assets/images/favicon.png',
+  },
+  plugins: [
+    'expo-router',
+    [
+      'expo-splash-screen',
+      {
+        backgroundColor: brand.splashBackground,
+        image: './assets/images/splash-icon.png',
+        imageWidth: 96,
+      },
+    ],
+    [
+      'expo-image-picker',
+      {
+        photosPermission: `${brand.displayName} needs your photos so you can attach a prescription to your order.`,
+        cameraPermission: `${brand.displayName} uses the camera to photograph your prescription.`,
+      },
+    ],
+  ],
+  experiments: {
+    typedRoutes: true,
+    reactCompiler: true,
+  },
+};
+
+export default config;

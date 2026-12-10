@@ -165,6 +165,16 @@ Uses **`wa.me` click-to-chat** — free, manual. Staff opens WhatsApp, sends the
 
 See `docs/WHATSAPP_INTEGRATION.md` if a real API is later added.
 
+## Customer app (`mobile/`, migration 028)
+
+`mobile/` is a separate Expo (React Native) app for **customers** ("Parchi", name in `mobile/brand.json`). It is the one deliberate exception to the shared-password / no-RLS model:
+
+- Customers sign in with Supabase phone OTP; the `app_*` tables (migration 028) have **RLS enabled** and customers write only via `SECURITY DEFINER` RPCs (`app_place_order`, `app_claim_payment`, …).
+- These tables are not readable with the browser anon key. Staff reach them via `/api/online-orders` (service-role key, `lib/supabase-admin.ts`), authorised by the signed token `/api/login` now returns (`lib/staff-token.ts`).
+- Keep customer data in `app_*` tables; don't enable RLS on the existing staff tables.
+- `mobile/` is excluded from the root tsconfig, ESLint and Vercel build (`.vercelignore`). It has its own `package.json`; see `mobile/README.md`.
+- Test against the DEV Supabase project `ypfhudxxyrdskgbikkys`, not live.
+
 ## Things NOT to do
 
 - Don't enable RLS on existing tables without coordinating — the app assumes service-key-level access from client queries (intentional for this single-tenant setup).
