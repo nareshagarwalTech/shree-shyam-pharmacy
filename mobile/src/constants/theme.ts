@@ -4,36 +4,36 @@ import { Platform } from 'react-native';
 
 import { BRAND } from '@/config/brand';
 
-export const Colors = {
-  light: {
-    text: '#0f172a',
-    background: '#f8fafc',
-    backgroundElement: '#ffffff',
-    backgroundSelected: '#e2e8f0',
-    textSecondary: '#64748b',
-    primary: BRAND.primaryColor,
-    primaryDark: BRAND.primaryDark,
-    primarySoft: '#d1fae5',
-    border: '#e2e8f0',
-    danger: '#dc2626',
-    warning: '#d97706',
-  },
-  dark: {
-    text: '#f8fafc',
-    background: '#0b1120',
-    backgroundElement: '#162032',
-    backgroundSelected: '#1e293b',
-    textSecondary: '#94a3b8',
-    primary: BRAND.primaryColor,
-    primaryDark: '#34d399',
-    primarySoft: '#064e3b',
-    border: '#1e293b',
-    danger: '#f87171',
-    warning: '#fbbf24',
-  },
+/**
+ * Kit look: near-black surfaces, off-white text and one loud lime accent.
+ * The app is dark only, so both schemes share the same palette.
+ */
+const kit = {
+  text: '#F3F4F1',
+  textSecondary: '#A3A6AD',
+  background: '#0F1012',
+  backgroundElement: '#18191C',
+  backgroundSelected: '#232529',
+  border: '#2A2C30',
+  borderStrong: '#3A3C41',
+  primary: BRAND.primaryColor,
+  /** Text and icons that sit on the lime accent. */
+  onPrimary: '#0F1012',
+  /** Lime used as a text colour on dark surfaces. */
+  primaryDark: BRAND.primaryColor,
+  primarySoft: '#232517',
+  primaryBorder: '#4A5A12',
+  primaryText: '#E6F5B8',
+  /** Light surface used for the tab bar and secondary hero tiles. */
+  inverse: '#F3F4F1',
+  onInverse: '#0F1012',
+  danger: '#FF6B6B',
+  warning: '#FF8A65',
 } as const;
 
-export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
+export const Colors = { light: kit, dark: kit } as const;
+
+export type ThemeColor = keyof typeof kit;
 
 export const Fonts = Platform.select({
   ios: { sans: 'system-ui', serif: 'ui-serif', rounded: 'ui-rounded', mono: 'ui-monospace' },
@@ -46,6 +46,15 @@ export const Fonts = Platform.select({
   },
 });
 
+/** Loaded in app/_layout.tsx with useFonts. */
+export const Type = {
+  display: 'SpaceGrotesk_700Bold',
+  displayMedium: 'SpaceGrotesk_600SemiBold',
+  body: 'Inter_400Regular',
+  bodyMedium: 'Inter_500Medium',
+  bodyBold: 'Inter_600SemiBold',
+} as const;
+
 export const Spacing = {
   half: 2,
   one: 4,
@@ -56,7 +65,8 @@ export const Spacing = {
   six: 64,
 } as const;
 
-export const Radius = { sm: 8, md: 12, lg: 16 } as const;
+export const Radius = { sm: 10, md: 16, lg: 22, xl: 26, pill: 999 } as const;
 
-export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
+/** Space the floating tab bar takes at the bottom of each tab screen. */
+export const TabBarSpace = 112;
 export const MaxContentWidth = 640;

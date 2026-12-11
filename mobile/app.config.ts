@@ -12,7 +12,7 @@ const config: ExpoConfig = {
   orientation: 'portrait',
   icon: './assets/images/icon.png',
   scheme: brand.scheme,
-  userInterfaceStyle: 'light',
+  userInterfaceStyle: 'dark',
   ios: {
     bundleIdentifier: brand.bundleId,
     supportsTablet: false,

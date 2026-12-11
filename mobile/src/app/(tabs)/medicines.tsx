@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, TextInput, View } from 'react-native';
 
 import { CartBar } from '@/components/cart-bar';
 import { MedicineRow } from '@/components/medicine-row';
 import { ThemedText } from '@/components/themed-text';
-import { Card, Chip, ErrorText, Screen } from '@/components/ui';
-import { Radius, Spacing } from '@/constants/theme';
+import { Card, Chip, ErrorText, Heading, Icon, Screen } from '@/components/ui';
+import { Radius, Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useCart } from '@/lib/cart';
 import { useMedicineSearch } from '@/lib/medicines';
@@ -21,15 +21,14 @@ export default function MedicinesScreen() {
 
   return (
     <Screen>
-      <ThemedText type="title">Find medicines</ThemedText>
+      <Heading kicker="Brand or salt" title="Search" />
       <View style={[styles.search, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
-        <ThemedText themeColor="textSecondary" aria-hidden>
-          ⌕
-        </ThemedText>
+        <Icon name="search" color={theme.textSecondary} />
         <TextInput
           accessibilityLabel="Search medicines"
           placeholder="Search by brand or salt, e.g. Dolo or paracetamol"
-          placeholderTextColor={theme.textSecondary}
+          placeholderTextColor="#6B6E75"
+          selectionColor={theme.primary}
           value={query}
           onChangeText={setQuery}
           autoCorrect={false}
@@ -37,7 +36,7 @@ export default function MedicinesScreen() {
           returnKeyType="search"
           style={[styles.input, { color: theme.text }]}
         />
-        {loading ? <ActivityIndicator size="small" /> : null}
+        {loading ? <ActivityIndicator size="small" color={theme.primary} /> : null}
       </View>
 
       {query.trim().length < 2 ? (
@@ -84,10 +83,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.two,
     borderWidth: 1,
-    borderRadius: Radius.md,
-    paddingHorizontal: Spacing.three,
-    minHeight: 50,
+    borderRadius: Radius.pill,
+    paddingHorizontal: 18,
+    minHeight: 56,
   },
-  input: { flex: 1, fontSize: 16, paddingVertical: 12 },
+  // No browser focus ring inside the pill on web; the pill itself is the field.
+  input: { flex: 1, fontSize: 16, paddingVertical: 14, fontFamily: Type.body, ...(Platform.OS === 'web' ? { outlineStyle: 'none' as const } : null) },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
 });

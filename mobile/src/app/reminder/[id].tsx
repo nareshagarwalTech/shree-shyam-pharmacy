@@ -114,14 +114,14 @@ export default function ReminderEditScreen() {
 
   if (loading) {
     return (
-      <Screen>
+      <Screen tabs={false}>
         <ActivityIndicator />
       </Screen>
     );
   }
 
   return (
-    <Screen>
+    <Screen tabs={false}>
       <Card>
         <Field
           label="Medicine"

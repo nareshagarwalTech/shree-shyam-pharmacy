@@ -42,14 +42,14 @@ export default function RecordDetailScreen() {
 
   if (loading) {
     return (
-      <Screen>
+      <Screen tabs={false}>
         <ActivityIndicator />
       </Screen>
     );
   }
   if (!record) {
     return (
-      <Screen>
+      <Screen tabs={false}>
         <ThemedText>This record was removed.</ThemedText>
       </Screen>
     );
@@ -73,7 +73,7 @@ export default function RecordDetailScreen() {
   }
 
   return (
-    <Screen>
+    <Screen tabs={false}>
       <View style={{ gap: Spacing.one }}>
         <Badge label={RECORD_KIND_LABEL[record.kind]} tone="muted" />
         <ThemedText type="title">{record.title}</ThemedText>
@@ -84,9 +84,13 @@ export default function RecordDetailScreen() {
       </View>
 
       {record.kind === 'prescription' ? (
-        <Card style={{ backgroundColor: theme.primarySoft, borderColor: theme.primarySoft }}>
-          <ThemedText type="smallBold">Need these medicines again?</ThemedText>
-          <ThemedText type="small">Attach this prescription to a new order. No need to photograph it again.</ThemedText>
+        <Card tone="hint">
+          <ThemedText type="smallBold" themeColor="primaryText">
+            Need these medicines again?
+          </ThemedText>
+          <ThemedText type="small" themeColor="primaryText">
+            Attach this prescription to a new order. No need to photograph it again.
+          </ThemedText>
           <Button
             title={isAttached ? 'Attached. Review order' : 'Order with this prescription'}
             onPress={() => {

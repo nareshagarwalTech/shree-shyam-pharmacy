@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Button } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
+import { Icon } from '@/components/ui';
+import { Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useCart } from '@/lib/cart';
 
@@ -14,12 +14,17 @@ export function CartBar() {
   const count = lines.reduce((n, l) => n + l.qty, 0);
   if (count === 0) return null;
   return (
-    <View style={[styles.bar, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
-      <ThemedText type="smallBold" style={{ flex: 1 }}>
-        {count} item{count === 1 ? '' : 's'} in your order
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => router.navigate('/')}
+      style={[styles.bar, { backgroundColor: theme.primary }]}>
+      <ThemedText style={{ flex: 1, color: theme.onPrimary, fontFamily: Type.display, fontSize: 17 }}>
+        {count} item{count === 1 ? '' : 's'} · Review order
       </ThemedText>
-      <Button title="Review order" onPress={() => router.navigate('/')} style={{ minHeight: 42 }} />
-    </View>
+      <View style={[styles.disc, { backgroundColor: theme.onPrimary }]}>
+        <Icon name="arrow-forward" size={20} color={theme.primary} />
+      </View>
+    </Pressable>
   );
 }
 
@@ -28,9 +33,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.three,
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: Spacing.two,
-    paddingLeft: Spacing.three,
+    height: 60,
+    borderRadius: 30,
+    paddingLeft: 22,
+    paddingRight: 6,
   },
+  disc: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
 });

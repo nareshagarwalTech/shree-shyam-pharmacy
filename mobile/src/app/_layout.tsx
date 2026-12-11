@@ -1,9 +1,12 @@
-import { DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
+import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from '@expo-google-fonts/inter';
+import { SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
+import { DarkTheme, router, Stack, ThemeProvider } from 'expo-router';
+import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
-import { Colors } from '@/constants/theme';
+import { Colors, Type } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { CartProvider, useCart } from '@/lib/cart';
 import { fetchMedicine } from '@/lib/medicines';
@@ -11,15 +14,16 @@ import { addRefillTapListener } from '@/lib/notifications';
 
 SplashScreen.preventAutoHideAsync();
 
+const kit = Colors.dark;
 const theme = {
-  ...DefaultTheme,
+  ...DarkTheme,
   colors: {
-    ...DefaultTheme.colors,
-    primary: Colors.light.primary,
-    background: Colors.light.background,
-    card: Colors.light.backgroundElement,
-    text: Colors.light.text,
-    border: Colors.light.border,
+    ...DarkTheme.colors,
+    primary: kit.primary,
+    background: kit.background,
+    card: kit.background,
+    text: kit.text,
+    border: kit.border,
   },
 };
 
@@ -27,10 +31,18 @@ function RootNavigator() {
   const { loading, initialized, session, profile } = useAuth();
 
   const { add } = useCart();
+  const [fontsLoaded, fontError] = useFonts({
+    SpaceGrotesk_600SemiBold,
+    SpaceGrotesk_700Bold,
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+  });
+  const fontsReady = fontsLoaded || !!fontError;
 
   useEffect(() => {
-    if (initialized) SplashScreen.hideAsync();
-  }, [initialized]);
+    if (initialized && fontsReady) SplashScreen.hideAsync();
+  }, [initialized, fontsReady]);
 
   // Tapping a "running low" notification puts the medicine in the cart.
   useEffect(() => {
@@ -42,7 +54,7 @@ function RootNavigator() {
     return () => sub.remove();
   }, [add]);
 
-  if (!initialized) return null;
+  if (!initialized || !fontsReady) return null;
 
   // While a fresh sign-in is still loading the profile, stay on sign-in
   // instead of flashing the profile setup screen.
@@ -51,7 +63,15 @@ function RootNavigator() {
   const ready = !!session && !!profile;
 
   return (
-    <Stack screenOptions={{ headerShown: false, headerTintColor: Colors.light.primaryDark }}>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        headerTintColor: kit.text,
+        headerStyle: { backgroundColor: kit.background },
+        headerShadowVisible: false,
+        headerTitleStyle: { fontFamily: Type.display, fontSize: 18 },
+        contentStyle: { backgroundColor: kit.background },
+      }}>
       <Stack.Protected guard={signedOut}>
         <Stack.Screen name="sign-in" />
       </Stack.Protected>
@@ -75,7 +95,7 @@ function RootNavigator() {
 export default function RootLayout() {
   return (
     <ThemeProvider value={theme}>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
       <AuthProvider>
         <CartProvider>
           <RootNavigator />

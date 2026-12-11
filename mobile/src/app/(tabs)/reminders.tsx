@@ -3,8 +3,8 @@ import { Platform, StyleSheet, Switch, View } from 'react-native';
 import { useEffect, useState } from 'react';
 
 import { ThemedText } from '@/components/themed-text';
-import { Badge, Button, Card, ErrorText, Screen } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
+import { Badge, Button, Card, ErrorText, Heading, Screen } from '@/components/ui';
+import { Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useCart } from '@/lib/cart';
 import { fetchMedicine } from '@/lib/medicines';
@@ -40,15 +40,21 @@ export default function RemindersScreen() {
 
   return (
     <Screen onRefresh={reload} refreshing={loading && reminders.length > 0}>
-      <View style={styles.header}>
-        <ThemedText type="title" style={{ flex: 1 }}>
-          Reminders
-        </ThemedText>
-        <Button title="+ Add" onPress={() => router.push({ pathname: '/reminder/[id]', params: { id: 'new' } })} style={{ minHeight: 44 }} />
-      </View>
+      <Heading
+        kicker="Doses and refills"
+        title="Refills"
+        right={
+          <Button
+            title="Add"
+            icon="add"
+            onPress={() => router.push({ pathname: '/reminder/[id]', params: { id: 'new' } })}
+            style={{ minHeight: 44 }}
+          />
+        }
+      />
 
       {notifOk === false ? (
-        <Card style={{ borderColor: theme.warning }}>
+        <Card tone="warn">
           <ThemedText type="smallBold">Notifications are off</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
             Turn on notifications for this app in your phone&apos;s Settings so we can remind you.
@@ -57,11 +63,17 @@ export default function RemindersScreen() {
       ) : null}
 
       {refills.map((r) => (
-        <Card key={`refill-${r.id}`} style={{ backgroundColor: '#fef3c7', borderColor: '#fde68a' }}>
-          <ThemedText type="smallBold" style={{ color: '#78350f' }}>
-            {r.medicine_name} runs out in {daysLeft(r, now)} day{daysLeft(r, now) === 1 ? '' : 's'}
-          </ThemedText>
-          <Button title="Reorder now" onPress={() => reorder(r)} />
+        <Card key={`refill-${r.id}`} tone="warn" style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
+          <View style={{ flex: 1 }}>
+            <ThemedText type="label" themeColor="warning">
+              Running low
+            </ThemedText>
+            <ThemedText type="subtitle">{r.medicine_name}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              Runs out in {daysLeft(r, now)} day{daysLeft(r, now) === 1 ? '' : 's'}
+            </ThemedText>
+          </View>
+          <Button title="Reorder" onPress={() => reorder(r)} />
         </Card>
       ))}
 
@@ -79,7 +91,8 @@ export default function RemindersScreen() {
               const past = d.time < nowHHMM;
               return (
                 <View key={`${d.reminder.id}-${d.time}`} style={styles.dose}>
-                  <ThemedText type="smallBold" style={{ width: 72, color: past ? theme.textSecondary : theme.primaryDark }}>
+                  <ThemedText
+                    style={{ width: 84, fontFamily: Type.display, fontSize: 17, color: past ? theme.textSecondary : theme.primary }}>
                     {formatTime(d.time)}
                   </ThemedText>
                   <View style={{ flex: 1 }}>
@@ -117,7 +130,7 @@ export default function RemindersScreen() {
           <Card key={r.id}>
             <View style={styles.row}>
               <View style={{ flex: 1, gap: 2 }}>
-                <ThemedText type="smallBold" style={{ fontSize: 16 }}>
+                <ThemedText type="subtitle" style={{ fontSize: 18 }}>
                   {r.medicine_name}
                 </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
@@ -132,7 +145,8 @@ export default function RemindersScreen() {
                 accessibilityLabel={`Reminders for ${r.medicine_name}`}
                 value={r.active}
                 onValueChange={(v) => toggle(r, v)}
-                trackColor={{ true: theme.primary, false: theme.backgroundSelected }}
+                trackColor={{ true: theme.primary, false: theme.borderStrong }}
+                thumbColor={r.active ? theme.onPrimary : theme.textSecondary}
               />
             </View>
             <View style={{ flexDirection: 'row', gap: Spacing.two }}>
@@ -152,7 +166,6 @@ export default function RemindersScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   dose: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two, paddingVertical: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
 });

@@ -5,20 +5,20 @@ import { STATUS_LABEL } from '@/lib/format';
 import type { OrderStatus } from '@/lib/supabase';
 
 const TONE: Record<OrderStatus, { bg: string; fg: string }> = {
-  placed: { bg: '#fef3c7', fg: '#92400e' },
-  quoted: { bg: '#dbeafe', fg: '#1e40af' },
-  confirmed: { bg: '#d1fae5', fg: '#065f46' },
-  ready: { bg: '#d1fae5', fg: '#065f46' },
-  out_for_delivery: { bg: '#e0e7ff', fg: '#3730a3' },
-  completed: { bg: '#f1f5f9', fg: '#334155' },
-  cancelled: { bg: '#fee2e2', fg: '#991b1b' },
+  placed: { bg: '#2A1C17', fg: '#FF8A65' },
+  quoted: { bg: '#C6F432', fg: '#0F1012' },
+  confirmed: { bg: '#232517', fg: '#C6F432' },
+  ready: { bg: '#232517', fg: '#C6F432' },
+  out_for_delivery: { bg: '#C6F432', fg: '#0F1012' },
+  completed: { bg: '#232529', fg: '#A3A6AD' },
+  cancelled: { bg: '#3A1A1A', fg: '#FF9C9C' },
 };
 
 export function StatusPill({ status }: { status: OrderStatus }) {
   const t = TONE[status];
   return (
     <View style={[styles.pill, { backgroundColor: t.bg }]}>
-      <ThemedText type="smallBold" style={{ color: t.fg }}>
+      <ThemedText type="smallBold" style={{ color: t.fg, fontSize: 12 }}>
         {STATUS_LABEL[status]}
       </ThemedText>
     </View>

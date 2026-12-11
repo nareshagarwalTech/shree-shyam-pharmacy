@@ -10,7 +10,7 @@ import { openWhatsApp } from '@/lib/whatsapp';
 export default function AccountScreen() {
   const { profile, signOut } = useAuth();
   return (
-    <Screen>
+    <Screen tabs={false}>
       <Card>
         <ThemedText type="subtitle">{profile?.name ?? 'Customer'}</ThemedText>
         <ThemedText themeColor="textSecondary">{profile?.phone ? `+${profile.phone.replace(/^\+/, '')}` : ''}</ThemedText>

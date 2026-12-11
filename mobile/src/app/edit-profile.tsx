@@ -5,7 +5,7 @@ import { Screen } from '@/components/ui';
 
 export default function EditProfileScreen() {
   return (
-    <Screen>
+    <Screen tabs={false}>
       <ProfileForm submitLabel="Save" onSaved={() => router.back()} />
     </Screen>
   );

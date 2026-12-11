@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 
 import { StatusPill } from '@/components/status-pill';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, ErrorText, Screen } from '@/components/ui';
+import { Button, Card, ErrorText, Heading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { formatDateTime, formatRupees, orderTotal } from '@/lib/format';
 import { useMyOrders } from '@/lib/orders';
@@ -13,7 +13,7 @@ export default function OrdersScreen() {
 
   return (
     <Screen onRefresh={reload} refreshing={loading && orders.length > 0}>
-      <ThemedText type="title">My orders</ThemedText>
+      <Heading kicker="History" title="Orders" />
       <ErrorText>{error}</ErrorText>
 
       {!loading && orders.length === 0 ? (
@@ -36,7 +36,9 @@ export default function OrdersScreen() {
             onPress={() => router.push({ pathname: '/order/[id]', params: { id: o.id } })}>
             <Card>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.two }}>
-                <ThemedText type="smallBold">Order #{o.order_no}</ThemedText>
+                <ThemedText type="subtitle" style={{ fontSize: 18 }}>
+                  #{o.order_no}
+                </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
                   {formatDateTime(o.created_at)}
                 </ThemedText>
@@ -45,7 +47,11 @@ export default function OrdersScreen() {
               <ThemedText numberOfLines={1} themeColor="textSecondary">
                 {preview}
               </ThemedText>
-              {total != null ? <ThemedText type="smallBold">{formatRupees(total)}</ThemedText> : null}
+              {total != null ? (
+                <ThemedText type="subtitle" themeColor="primary">
+                  {formatRupees(total)}
+                </ThemedText>
+              ) : null}
             </Card>
           </Pressable>
         );

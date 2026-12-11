@@ -34,14 +34,14 @@ export default function MedicineDetailScreen() {
 
   if (loading) {
     return (
-      <Screen>
+      <Screen tabs={false}>
         <ActivityIndicator />
       </Screen>
     );
   }
   if (!medicine) {
     return (
-      <Screen>
+      <Screen tabs={false}>
         <ThemedText>This medicine is no longer listed.</ThemedText>
       </Screen>
     );
@@ -56,7 +56,7 @@ export default function MedicineDetailScreen() {
   const inCart = new Set(lines.map((l) => l.key));
 
   return (
-    <Screen>
+    <Screen tabs={false}>
       <View style={{ gap: Spacing.one }}>
         <View style={{ flexDirection: 'row', gap: Spacing.two, alignItems: 'center', flexWrap: 'wrap' }}>
           <ThemedText type="title">{medicine.brand_name}</ThemedText>

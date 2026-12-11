@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, ErrorText, Field, Screen } from '@/components/ui';
 import { BRAND } from '@/config/brand';
-import { Spacing } from '@/constants/theme';
+import { Spacing, Type } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { toIndianE164 } from '@/lib/format';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -43,13 +43,16 @@ export default function SignInScreen() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Screen>
+      <Screen tabs={false}>
         <View style={styles.hero}>
-          <ThemedText style={styles.logo}>℞</ThemedText>
-          <ThemedText type="title">{BRAND.displayName}</ThemedText>
-          <ThemedText themeColor="textSecondary" style={{ textAlign: 'center' }}>
-            {BRAND.tagline}
+          <ThemedText style={styles.logo}>
+            {BRAND.displayName.toLowerCase()}
+            <ThemedText style={[styles.logo, { color: BRAND.primaryColor }]}>.</ThemedText>
           </ThemedText>
+          <ThemedText type="title" style={{ fontSize: 34, lineHeight: 38 }}>
+            Medicines,{'\n'}sorted.
+          </ThemedText>
+          <ThemedText themeColor="textSecondary">{BRAND.tagline}</ThemedText>
         </View>
 
         {!isSupabaseConfigured ? (
@@ -118,6 +121,6 @@ export default function SignInScreen() {
 }
 
 const styles = StyleSheet.create({
-  hero: { alignItems: 'center', gap: Spacing.one, paddingTop: Spacing.six, paddingBottom: Spacing.three },
-  logo: { fontSize: 56, lineHeight: 64, color: BRAND.primaryColor, fontWeight: 700 },
+  hero: { gap: Spacing.three, paddingTop: Spacing.six, paddingBottom: Spacing.three },
+  logo: { fontFamily: Type.display, fontSize: 40, lineHeight: 46, letterSpacing: -1 },
 });

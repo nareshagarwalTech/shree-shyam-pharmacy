@@ -5,21 +5,57 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Badge, Button, Card, Chip, ErrorText, Field, Screen, Segmented, Stepper } from '@/components/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  Chip,
+  ErrorText,
+  Field,
+  IconButton,
+  MainAction,
+  Meter,
+  Screen,
+  Segmented,
+  Stepper,
+  Tile,
+} from '@/components/ui';
 import { BRAND } from '@/config/brand';
-import { Radius, Spacing } from '@/constants/theme';
+import { Radius, Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { useCart } from '@/lib/cart';
-import { formatRupees } from '@/lib/format';
-import { medicinePrice } from '@/lib/medicines';
+import { formatRupees, orderTotal } from '@/lib/format';
+import { fetchMedicine, medicinePrice } from '@/lib/medicines';
+import { useMyOrders } from '@/lib/orders';
+import { daysLeft, needsRefill, useReminders } from '@/lib/reminders';
 import { formatDate, useHealthRecords } from '@/lib/records';
 import { uploadPrescriptions, type PickedImage } from '@/lib/prescriptions';
 import { useAppSettings } from '@/lib/settings';
-import { supabase, type AppOrder, type Fulfilment, type PaymentMethod } from '@/lib/supabase';
+import { supabase, type AppOrder, type Fulfilment, type OrderStatus, type PaymentMethod, type Reminder } from '@/lib/supabase';
 import { openWhatsApp } from '@/lib/whatsapp';
 
 const MAX_PHOTOS = 4;
+
+const LIVE_TITLE: Partial<Record<OrderStatus, string>> = {
+  placed: 'Pharmacist checking',
+  quoted: 'Price ready',
+  confirmed: 'Being packed',
+  ready: 'Ready for pickup',
+  out_for_delivery: 'Out for delivery',
+};
+const LIVE_STEP: Partial<Record<OrderStatus, number>> = { placed: 1, quoted: 2, confirmed: 2, ready: 3, out_for_delivery: 3 };
+
+function liveSummary(o: AppOrder): string {
+  const total = orderTotal(o);
+  const count = o.items?.length ?? 0;
+  return [
+    total != null ? `${o.payment_status === 'paid' ? 'Paid' : 'Total'} ${formatRupees(total)}` : 'Waiting for the price',
+    count ? `${count} medicine${count === 1 ? '' : 's'}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
 
 export default function NewOrderScreen() {
   const theme = useTheme();
@@ -27,6 +63,17 @@ export default function NewOrderScreen() {
   const settings = useAppSettings();
   const cart = useCart();
   const { records: savedRx } = useHealthRecords('prescription');
+  const { orders, reload: reloadOrders } = useMyOrders();
+  const { reminders } = useReminders();
+  const live = orders.find((o) => o.status !== 'completed' && o.status !== 'cancelled');
+  const lowStock = reminders
+    .filter((r) => r.active && daysLeft(r) != null && (needsRefill(r) || (daysLeft(r) ?? 99) <= 14))
+    .slice(0, 3);
+
+  async function refill(r: Reminder) {
+    const med = r.medicine_id ? await fetchMedicine(r.medicine_id) : null;
+    cart.add(med, r.medicine_name);
+  }
 
   const [photos, setPhotos] = useState<PickedImage[]>([]);
   const [items, setItems] = useState('');
@@ -110,32 +157,109 @@ export default function NewOrderScreen() {
   const closed = settings && !settings.ordering_open;
 
   return (
-    <Screen>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.three }}>
-        <View style={{ flex: 1 }}>
+    <Screen onRefresh={reloadOrders} refreshing={false}>
+      <View style={styles.header}>
+        <ThemedText style={styles.wordmark}>
+          {BRAND.displayName.toLowerCase()}
+          <ThemedText style={[styles.wordmark, { color: theme.primary }]}>.</ThemedText>
+        </ThemedText>
+        <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+          <IconButton icon="search" label="Search medicines" onPress={() => router.navigate('/medicines')} />
+          <IconButton label="Account" onPress={() => router.push('/account')}>
+            <ThemedText type="smallBold">{(profile?.name ?? '?').trim().slice(0, 1).toUpperCase()}</ThemedText>
+          </IconButton>
+        </View>
+      </View>
+
+      {live ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push({ pathname: '/order/[id]', params: { id: live.id } })}>
+          <Card tone="accent" style={{ borderRadius: Radius.xl, padding: 20, gap: 14 }}>
+            <View style={styles.spread}>
+              <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>
+                Order #{live.order_no} · live
+              </ThemedText>
+              <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>
+                {live.fulfilment === 'delivery' ? 'Delivery' : 'Pickup'}
+              </ThemedText>
+            </View>
+            <ThemedText type="hero" style={{ color: theme.onPrimary, fontSize: 34, lineHeight: 36 }}>
+              {LIVE_TITLE[live.status] ?? 'In progress'}
+            </ThemedText>
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              {[1, 2, 3, 4].map((n) => (
+                <View
+                  key={n}
+                  style={[styles.step, { backgroundColor: n <= (LIVE_STEP[live.status] ?? 1) ? theme.onPrimary : 'rgba(15,16,18,0.2)' }]}
+                />
+              ))}
+            </View>
+            <ThemedText type="small" style={{ color: theme.onPrimary }}>
+              {liveSummary(live)}
+            </ThemedText>
+          </Card>
+        </Pressable>
+      ) : (
+        <View style={{ gap: 4 }}>
           <ThemedText type="small" themeColor="textSecondary">
             Namaste{profile?.name ? `, ${profile.name.split(' ')[0]}` : ''}
           </ThemedText>
-          <ThemedText type="title">Order medicines</ThemedText>
-          <ThemedText themeColor="textSecondary">
-            The pharmacist checks your order and sends the price before you pay.
-          </ThemedText>
+          <ThemedText type="title">What do you need today?</ThemedText>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Account"
-          onPress={() => router.push('/account')}
-          style={[styles.avatar, { backgroundColor: theme.primarySoft }]}>
-          <ThemedText type="smallBold" style={{ color: theme.primaryDark }}>
-            {(profile?.name ?? '?').trim().slice(0, 1).toUpperCase()}
-          </ThemedText>
-        </Pressable>
+      )}
+
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Tile light icon="camera-outline" title="Scan Rx" onPress={() => addPhoto('camera')} />
+        <Tile icon="search-outline" title="Find medicine" onPress={() => router.navigate('/medicines')} />
       </View>
+
+      {lowStock.length > 0 ? (
+        <View style={{ gap: Spacing.two }}>
+          <View style={styles.spread}>
+            <ThemedText type="subtitle">Running low</ThemedText>
+            <Pressable accessibilityRole="link" onPress={() => router.navigate('/reminders')}>
+              <ThemedText type="linkPrimary">All refills</ThemedText>
+            </Pressable>
+          </View>
+          <Card style={{ paddingVertical: 4, gap: 0 }}>
+            {lowStock.map((r, i) => {
+              const left = daysLeft(r) ?? 0;
+              const low = left <= r.refill_alert_days;
+              return (
+                <View
+                  key={r.id}
+                  style={[styles.lowRow, i < lowStock.length - 1 && { borderBottomWidth: 1, borderColor: theme.border }]}>
+                  <View style={{ flex: 1 }}>
+                    <ThemedText type="smallBold" style={{ fontSize: 15 }}>
+                      {r.medicine_name}
+                    </ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 12 }}>
+                      {left} day{left === 1 ? '' : 's'} left
+                    </ThemedText>
+                  </View>
+                  <Meter fraction={left / 30} low={low} />
+                  <Button
+                    title="Refill"
+                    variant={low ? 'primary' : 'secondary'}
+                    onPress={() => refill(r)}
+                    style={{ minHeight: 36, paddingHorizontal: 14 }}
+                  />
+                </View>
+              );
+            })}
+          </Card>
+        </View>
+      ) : null}
+
+      <ThemedText type="subtitle" style={{ marginTop: Spacing.two }}>
+        Your order
+      </ThemedText>
 
       <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <ThemedText type="subtitle">Medicines</ThemedText>
-          <Button title="+ Search" variant="secondary" onPress={() => router.navigate('/medicines')} style={{ minHeight: 38 }} />
+          <Button title="Add" icon="add" variant="ghost" onPress={() => router.navigate('/medicines')} style={{ minHeight: 36, paddingHorizontal: 8 }} />
         </View>
         {cart.lines.length === 0 ? (
           <ThemedText type="small" themeColor="textSecondary">
@@ -170,7 +294,7 @@ export default function NewOrderScreen() {
       </Card>
 
       {closed ? (
-        <Card style={{ borderColor: theme.warning }}>
+        <Card tone="warn">
           <ThemedText type="smallBold">Online ordering is paused right now.</ThemedText>
           <Button
             title="Message us on WhatsApp"
@@ -217,8 +341,8 @@ export default function NewOrderScreen() {
         </View>
         {photos.length < MAX_PHOTOS ? (
           <View style={styles.row}>
-            <Button title="Take photo" variant="secondary" onPress={() => addPhoto('camera')} style={{ flex: 1 }} />
-            <Button title="From gallery" variant="secondary" onPress={() => addPhoto('library')} style={{ flex: 1 }} />
+            <Button title="Camera" icon="camera-outline" variant="secondary" onPress={() => addPhoto('camera')} style={{ flex: 1 }} />
+            <Button title="Gallery" icon="images-outline" variant="secondary" onPress={() => addPhoto('library')} style={{ flex: 1 }} />
           </View>
         ) : null}
         <Field
@@ -269,7 +393,7 @@ export default function NewOrderScreen() {
       </Card>
 
       <ErrorText>{error}</ErrorText>
-      <Button title="Send order" onPress={placeOrder} loading={busy} disabled={!!closed} />
+      <MainAction title="Send order" onPress={placeOrder} loading={busy} disabled={!!closed} />
     </Screen>
   );
 }
@@ -277,7 +401,11 @@ export default function NewOrderScreen() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: Spacing.two },
   line: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: 4 },
-  avatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  wordmark: { fontFamily: Type.display, fontSize: 28, lineHeight: 34, letterSpacing: -0.5 },
+  spread: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  step: { flex: 1, height: 8, borderRadius: 4 },
+  lowRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   photoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   thumbWrap: { position: 'relative' },
   thumb: { width: 76, height: 96, borderRadius: Radius.sm, borderWidth: 1 },
@@ -291,5 +419,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  removeText: { color: '#fff', fontWeight: 700, lineHeight: 20 },
+  removeText: { color: '#0F1012', fontFamily: Type.bodyBold, lineHeight: 20 },
 });

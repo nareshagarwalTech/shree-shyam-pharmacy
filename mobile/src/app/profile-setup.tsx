@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/auth';
 export default function ProfileSetupScreen() {
   const { signOut } = useAuth();
   return (
-    <Screen>
+    <Screen tabs={false}>
       <ThemedText type="title">Welcome!</ThemedText>
       <ThemedText themeColor="textSecondary">Tell us who you are so the pharmacy knows who the order is for.</ThemedText>
       <ProfileForm submitLabel="Continue" />

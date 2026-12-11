@@ -91,7 +91,7 @@ export default function NewRecordScreen() {
   }
 
   return (
-    <Screen>
+    <Screen tabs={false}>
       <Segmented
         options={[
           { value: 'prescription', label: 'Prescription' },
@@ -122,7 +122,7 @@ export default function NewRecordScreen() {
                 accessibilityLabel={`Remove file ${i + 1}`}
                 onPress={() => setFiles((prev) => prev.filter((x) => x.uri !== f.uri))}
                 style={[styles.remove, { backgroundColor: theme.danger }]}>
-                <ThemedText style={{ color: '#fff', fontWeight: 700, lineHeight: 20 }}>×</ThemedText>
+                <ThemedText style={{ color: '#0F1012', fontWeight: 700, lineHeight: 20 }}>×</ThemedText>
               </Pressable>
             </View>
           ))}

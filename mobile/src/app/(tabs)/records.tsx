@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Badge, Button, Card, Chip, ErrorText, Screen } from '@/components/ui';
+import { Badge, Button, Card, Chip, ErrorText, Heading, Icon, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDate, RECORD_KIND_LABEL, useHealthRecords } from '@/lib/records';
@@ -23,15 +23,14 @@ export default function RecordsScreen() {
 
   return (
     <Screen onRefresh={reload} refreshing={loading && records.length > 0}>
-      <View style={styles.header}>
-        <View style={{ flex: 1 }}>
-          <ThemedText type="title">Health locker</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            Prescriptions and lab reports, private to you.
-          </ThemedText>
-        </View>
-        <Button title="+ Add" onPress={() => router.push('/record/new')} style={{ minHeight: 44 }} />
-      </View>
+      <Heading
+        kicker="Private to you"
+        title="Locker"
+        right={<Button title="Add" icon="add" onPress={() => router.push('/record/new')} style={{ minHeight: 44 }} />}
+      />
+      <ThemedText type="small" themeColor="textSecondary">
+        Prescriptions and lab reports in one place. Reuse a saved prescription for every refill.
+      </ThemedText>
 
       <View style={styles.chips}>
         {FILTERS.map((f) => (
@@ -57,10 +56,12 @@ export default function RecordsScreen() {
           accessibilityRole="button"
           onPress={() => router.push({ pathname: '/record/[id]', params: { id: r.id } })}>
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
-            <View style={[styles.icon, { backgroundColor: r.kind === 'lab_report' ? '#e0e7ff' : theme.primarySoft }]}>
-              <ThemedText style={{ fontSize: 20, fontWeight: 700, color: r.kind === 'lab_report' ? '#3730a3' : theme.primaryDark }}>
-                {r.kind === 'prescription' ? '℞' : r.kind === 'lab_report' ? '⚗' : '▤'}
-              </ThemedText>
+            <View style={[styles.icon, { backgroundColor: r.kind === 'prescription' ? theme.primary : theme.inverse }]}>
+              <Icon
+                name={r.kind === 'prescription' ? 'document-text' : r.kind === 'lab_report' ? 'flask' : 'folder'}
+                size={22}
+                color={theme.onPrimary}
+              />
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <ThemedText type="smallBold" style={{ fontSize: 16 }} numberOfLines={1}>
@@ -82,7 +83,6 @@ export default function RecordsScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  icon: { width: 48, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
 });

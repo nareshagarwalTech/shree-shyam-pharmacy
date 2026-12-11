@@ -6,7 +6,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { StatusPill } from '@/components/status-pill';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, ErrorText, Field, Screen } from '@/components/ui';
+import { Badge, Button, Card, ErrorText, Field, MainAction, Screen } from '@/components/ui';
 import { BRAND } from '@/config/brand';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -38,14 +38,14 @@ export default function OrderDetailScreen() {
 
   if (loading && !order) {
     return (
-      <Screen>
+      <Screen tabs={false}>
         <ActivityIndicator />
       </Screen>
     );
   }
   if (!order) {
     return (
-      <Screen>
+      <Screen tabs={false}>
         <ThemedText>Order not found.</ThemedText>
       </Screen>
     );
@@ -84,19 +84,31 @@ export default function OrderDetailScreen() {
   }
 
   return (
-    <Screen onRefresh={reload} refreshing={loading}>
-      <View style={{ gap: Spacing.one }}>
-        <ThemedText type="title">Order #{order.order_no}</ThemedText>
+    <Screen onRefresh={reload} refreshing={loading} tabs={false}>
+      <View style={{ gap: 6 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <ThemedText type="label" themeColor="primary">
+            {total != null && order.status === 'quoted' ? 'Price ready' : `Order #${order.order_no}`}
+          </ThemedText>
+          <StatusPill status={order.status} />
+        </View>
+        <ThemedText type="hero" style={{ fontSize: total != null ? 52 : 36, lineHeight: total != null ? 56 : 40 }}>
+          {total != null ? formatRupees(total) : 'Being checked'}
+        </ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
+          {Number(order.delivery_fee ?? 0) > 0 ? `incl. ${formatRupees(order.delivery_fee)} delivery · ` : ''}
           Placed {formatDateTime(order.created_at)} · {order.fulfilment === 'delivery' ? 'Home delivery' : 'Store pickup'}
         </ThemedText>
-        <StatusPill status={order.status} />
       </View>
 
       {order.status === 'placed' ? (
-        <Card style={{ backgroundColor: theme.primarySoft, borderColor: theme.primarySoft }}>
-          <ThemedText type="smallBold">The pharmacist is checking your order.</ThemedText>
-          <ThemedText type="small">You&apos;ll see the price here once it&apos;s ready. Pull down to refresh.</ThemedText>
+        <Card tone="hint">
+          <ThemedText type="smallBold" themeColor="primaryText">
+            The pharmacist is checking your order.
+          </ThemedText>
+          <ThemedText type="small" themeColor="primaryText">
+            You&apos;ll see the price here once it&apos;s ready. Pull down to refresh.
+          </ThemedText>
         </Card>
       ) : null}
 
@@ -107,20 +119,23 @@ export default function OrderDetailScreen() {
           {Number(order.delivery_fee ?? 0) > 0 ? <Row label="Delivery" value={formatRupees(order.delivery_fee)} /> : null}
           <Row label="Total" value={formatRupees(total)} bold />
           <Row label="Payment" value={`${order.payment_method === 'upi' ? 'UPI' : 'Cash'} · ${PAYMENT_LABEL[order.payment_status]}`} />
-          {order.staff_note ? (
-            <ThemedText type="small" style={{ marginTop: Spacing.one }}>
-              Pharmacist: {order.staff_note}
-            </ThemedText>
-          ) : null}
+        </Card>
+      ) : null}
+
+      {order.staff_note ? (
+        <Card tone="hint">
+          <ThemedText type="small" themeColor="primaryText">
+            {order.staff_note}
+          </ThemedText>
         </Card>
       ) : null}
 
       {awaitingUpi ? (
-        <Card style={{ borderColor: theme.primary }}>
-          <ThemedText type="subtitle">Pay {formatRupees(total)} by UPI</ThemedText>
+        <Card>
+          <ThemedText type="subtitle">Pay by UPI</ThemedText>
           {upiId ? (
             <>
-              <Button title="Pay with UPI app" onPress={payNow} />
+              <MainAction title={`Pay ${formatRupees(total)}`} onPress={payNow} />
               <View style={styles.upiRow}>
                 <ThemedText type="small" themeColor="textSecondary" style={{ flex: 1 }}>
                   UPI ID: {upiId}
@@ -156,8 +171,8 @@ export default function OrderDetailScreen() {
       ) : null}
 
       {order.status === 'quoted' && order.payment_method === 'cash' ? (
-        <Button
-          title={`Confirm order (${formatRupees(total)})`}
+        <MainAction
+          title={`Confirm ${formatRupees(total)}`}
           loading={busy === 'accept'}
           onPress={() => run('accept', 'app_accept_quote', { p_order_id: order.id })}
         />
@@ -168,13 +183,9 @@ export default function OrderDetailScreen() {
         {order.items?.map((it, i) => (
           <View key={`${it.medicine_id ?? it.name}-${i}`} style={styles.row}>
             <ThemedText>
-              {it.qty} × {it.name}
+              {it.name} <ThemedText themeColor="textSecondary">× {it.qty}</ThemedText>
             </ThemedText>
-            {it.rx_required ? (
-              <ThemedText type="small" themeColor="danger">
-                Rx
-              </ThemedText>
-            ) : null}
+            {it.rx_required ? <Badge label="Rx" tone="rx" /> : null}
           </View>
         ))}
         {order.items_text ? <ThemedText>{order.items_text}</ThemedText> : null}
@@ -235,7 +246,7 @@ function Row({ label, value, bold }: { label: string; value: string; bold?: bool
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', justifyContent: 'space-between' },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
   upiRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   photoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   photo: { width: 96, height: 128, borderRadius: Radius.sm, borderWidth: 1 },
