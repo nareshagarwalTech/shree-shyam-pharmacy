@@ -227,6 +227,25 @@ function OrderCard({
         </div>
       </div>
 
+      {order.items?.length ? (
+        <ul className="text-sm bg-gray-50 rounded-lg p-3 space-y-1">
+          {order.items.map((it, i) => (
+            <li key={`${it.medicine_id ?? it.name}-${i}`} className="flex flex-wrap items-center gap-2">
+              <span className="font-medium">{it.qty} × {it.name}</span>
+              {it.pack_size ? <span className="text-gray-500">({it.pack_size})</span> : null}
+              {it.rx_required ? (
+                <span className="text-[11px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-semibold">Rx</span>
+              ) : null}
+              {it.unit_price != null ? (
+                <span className="ml-auto inline-flex items-center text-gray-600">
+                  <IndianRupee className="w-3 h-3" />
+                  {(Number(it.unit_price) * it.qty).toFixed(2)}
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {order.items_text ? (
         <pre className="whitespace-pre-wrap font-sans text-sm bg-gray-50 rounded-lg p-3">{order.items_text}</pre>
       ) : null}

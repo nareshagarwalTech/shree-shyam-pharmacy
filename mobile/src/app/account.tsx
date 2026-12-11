@@ -11,7 +11,6 @@ export default function AccountScreen() {
   const { profile, signOut } = useAuth();
   return (
     <Screen>
-      <ThemedText type="title">Account</ThemedText>
       <Card>
         <ThemedText type="subtitle">{profile?.name ?? 'Customer'}</ThemedText>
         <ThemedText themeColor="textSecondary">{profile?.phone ? `+${profile.phone.replace(/^\+/, '')}` : ''}</ThemedText>

@@ -197,3 +197,74 @@ const styles = StyleSheet.create({
   segment: { flexDirection: 'row', borderRadius: Radius.md, padding: 3 },
   segmentItem: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: Radius.sm },
 });
+
+export function Chip({
+  label,
+  selected,
+  onPress,
+}: {
+  label: string;
+  selected?: boolean;
+  onPress?: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!selected }}
+      onPress={onPress}
+      style={[
+        chipStyles.chip,
+        {
+          backgroundColor: selected ? theme.primary : theme.backgroundElement,
+          borderColor: selected ? theme.primary : theme.border,
+        },
+      ]}>
+      <ThemedText type="smallBold" style={{ color: selected ? '#ffffff' : theme.text }}>
+        {label}
+      </ThemedText>
+    </Pressable>
+  );
+}
+
+export function Badge({ label, tone }: { label: string; tone: 'rx' | 'muted' | 'ok' | 'warn' }) {
+  const colors = {
+    rx: { bg: '#fee2e2', fg: '#991b1b' },
+    muted: { bg: '#f1f5f9', fg: '#475569' },
+    ok: { bg: '#d1fae5', fg: '#065f46' },
+    warn: { bg: '#fef3c7', fg: '#92400e' },
+  }[tone];
+  return (
+    <View style={[chipStyles.badge, { backgroundColor: colors.bg }]}>
+      <ThemedText style={{ color: colors.fg, fontSize: 11, lineHeight: 16, fontWeight: 700 }}>{label}</ThemedText>
+    </View>
+  );
+}
+
+export function Stepper({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  const theme = useTheme();
+  return (
+    <View style={[chipStyles.stepper, { borderColor: theme.border }]}>
+      <Pressable accessibilityLabel="Decrease quantity" onPress={() => onChange(value - 1)} style={chipStyles.stepBtn}>
+        <ThemedText type="smallBold" style={{ color: theme.primaryDark, fontSize: 18 }}>
+          −
+        </ThemedText>
+      </Pressable>
+      <ThemedText type="smallBold" style={{ minWidth: 20, textAlign: 'center' }}>
+        {value}
+      </ThemedText>
+      <Pressable accessibilityLabel="Increase quantity" onPress={() => onChange(value + 1)} style={chipStyles.stepBtn}>
+        <ThemedText type="smallBold" style={{ color: theme.primaryDark, fontSize: 18 }}>
+          +
+        </ThemedText>
+      </Pressable>
+    </View>
+  );
+}
+
+const chipStyles = StyleSheet.create({
+  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, minHeight: 36, justifyContent: 'center' },
+  badge: { alignSelf: 'flex-start', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
+  stepper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 999 },
+  stepBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+});

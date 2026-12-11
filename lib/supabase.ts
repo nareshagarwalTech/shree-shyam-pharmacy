@@ -571,6 +571,8 @@ export interface AppOrder {
   payment_method: 'upi' | 'cash';
   payment_status: AppPaymentStatus;
   items_text: string | null;
+  /** Items picked from the medicine directory (migration 029). */
+  items: AppOrderItem[];
   prescription_paths: string[];
   customer_note: string | null;
   delivery_address: string | null;
@@ -583,6 +585,16 @@ export interface AppOrder {
   cancel_reason: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface AppOrderItem {
+  medicine_id: string | null;
+  name: string;
+  composition?: string | null;
+  pack_size?: string | null;
+  qty: number;
+  rx_required?: boolean;
+  unit_price?: number | null;
 }
 
 /** Shape returned by GET /api/online-orders. */

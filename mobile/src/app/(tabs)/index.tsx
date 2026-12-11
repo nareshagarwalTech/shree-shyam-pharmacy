@@ -5,11 +5,15 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, ErrorText, Field, Screen, Segmented } from '@/components/ui';
+import { Badge, Button, Card, Chip, ErrorText, Field, Screen, Segmented, Stepper } from '@/components/ui';
 import { BRAND } from '@/config/brand';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
+import { useCart } from '@/lib/cart';
+import { formatRupees } from '@/lib/format';
+import { medicinePrice } from '@/lib/medicines';
+import { formatDate, useHealthRecords } from '@/lib/records';
 import { uploadPrescriptions, type PickedImage } from '@/lib/prescriptions';
 import { useAppSettings } from '@/lib/settings';
 import { supabase, type AppOrder, type Fulfilment, type PaymentMethod } from '@/lib/supabase';
@@ -21,6 +25,8 @@ export default function NewOrderScreen() {
   const theme = useTheme();
   const { session, profile } = useAuth();
   const settings = useAppSettings();
+  const cart = useCart();
+  const { records: savedRx } = useHealthRecords('prescription');
 
   const [photos, setPhotos] = useState<PickedImage[]>([]);
   const [items, setItems] = useState('');
@@ -58,8 +64,14 @@ export default function NewOrderScreen() {
   async function placeOrder() {
     if (!session) return;
     setError(null);
-    if (photos.length === 0 && items.trim().length === 0) {
-      setError('Add a prescription photo or type the medicines you need.');
+    const hasPrescription = photos.length > 0 || cart.records.length > 0;
+    if (!hasPrescription && items.trim().length === 0 && cart.lines.length === 0) {
+      setError('Add medicines, a prescription photo, or type what you need.');
+      return;
+    }
+    if (cart.needsPrescription && !hasPrescription) {
+      const names = cart.lines.filter((l) => l.medicine?.rx_required).map((l) => l.name).join(', ');
+      setError(`A prescription is needed for ${names}. Take a photo or pick a saved one.`);
       return;
     }
     if (fulfilment === 'delivery' && address.trim().length < 8) {
@@ -68,7 +80,8 @@ export default function NewOrderScreen() {
     }
     setBusy(true);
     try {
-      const paths = await uploadPrescriptions(session.user.id, photos);
+      const uploaded = await uploadPrescriptions(session.user.id, photos);
+      const paths = [...uploaded, ...cart.records.flatMap((r) => r.file_paths)];
       const { data, error: err } = await supabase
         .rpc('app_place_order', {
           p_items_text: items,
@@ -77,11 +90,13 @@ export default function NewOrderScreen() {
           p_payment_method: payment,
           p_delivery_address: fulfilment === 'delivery' ? address : null,
           p_customer_note: note,
+          p_items: cart.lines.map((l) => ({ medicine_id: l.medicine?.id ?? null, name: l.name, qty: l.qty })),
         })
         .single();
       if (err) throw new Error(err.message);
       const order = data as AppOrder;
       setPhotos([]);
+      cart.clear();
       setItems('');
       setNote('');
       router.push({ pathname: '/order/[id]', params: { id: order.id } });
@@ -96,15 +111,63 @@ export default function NewOrderScreen() {
 
   return (
     <Screen>
-      <View>
-        <ThemedText type="small" themeColor="textSecondary">
-          Namaste{profile?.name ? `, ${profile.name.split(' ')[0]}` : ''} 🙏
-        </ThemedText>
-        <ThemedText type="title">Order medicines</ThemedText>
-        <ThemedText themeColor="textSecondary">
-          Send your parchi. The pharmacist checks it and sends you the price before you pay.
-        </ThemedText>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.three }}>
+        <View style={{ flex: 1 }}>
+          <ThemedText type="small" themeColor="textSecondary">
+            Namaste{profile?.name ? `, ${profile.name.split(' ')[0]}` : ''}
+          </ThemedText>
+          <ThemedText type="title">Order medicines</ThemedText>
+          <ThemedText themeColor="textSecondary">
+            The pharmacist checks your order and sends the price before you pay.
+          </ThemedText>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Account"
+          onPress={() => router.push('/account')}
+          style={[styles.avatar, { backgroundColor: theme.primarySoft }]}>
+          <ThemedText type="smallBold" style={{ color: theme.primaryDark }}>
+            {(profile?.name ?? '?').trim().slice(0, 1).toUpperCase()}
+          </ThemedText>
+        </Pressable>
       </View>
+
+      <Card>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <ThemedText type="subtitle">Medicines</ThemedText>
+          <Button title="+ Search" variant="secondary" onPress={() => router.navigate('/medicines')} style={{ minHeight: 38 }} />
+        </View>
+        {cart.lines.length === 0 ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            Search by brand or salt, or just send a prescription below.
+          </ThemedText>
+        ) : (
+          cart.lines.map((l) => {
+            const price = l.medicine ? medicinePrice(l.medicine) : null;
+            return (
+              <View key={l.key} style={styles.line}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <View style={{ flexDirection: 'row', gap: Spacing.two, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <ThemedText type="smallBold">{l.name}</ThemedText>
+                    {l.medicine?.rx_required ? <Badge label="Rx" tone="rx" /> : null}
+                  </View>
+                  <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                    {[l.medicine?.pack_size, price != null ? `${formatRupees(price)} each` : null].filter(Boolean).join(' · ')}
+                  </ThemedText>
+                </View>
+                <Stepper value={l.qty} onChange={(q) => cart.setQty(l.key, q)} />
+              </View>
+            );
+          })
+        )}
+        {cart.lines.length > 0 && cart.lines.some((l) => l.medicine) ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            Estimated{' '}
+            {formatRupees(cart.lines.reduce((sum, l) => sum + (l.medicine ? (medicinePrice(l.medicine) ?? 0) * l.qty : 0), 0))}
+            . The pharmacist confirms the final price.
+          </ThemedText>
+        ) : null}
+      </Card>
 
       {closed ? (
         <Card style={{ borderColor: theme.warning }}>
@@ -118,7 +181,27 @@ export default function NewOrderScreen() {
       ) : null}
 
       <Card>
-        <ThemedText type="subtitle">1. Prescription</ThemedText>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two, flexWrap: 'wrap' }}>
+          <ThemedText type="subtitle">Prescription</ThemedText>
+          {cart.needsPrescription ? <Badge label="Needed for Rx items" tone="rx" /> : null}
+        </View>
+        {savedRx.length > 0 ? (
+          <View style={{ gap: Spacing.one }}>
+            <ThemedText type="small" themeColor="textSecondary">
+              Use a saved prescription
+            </ThemedText>
+            <View style={styles.photoRow}>
+              {savedRx.slice(0, 6).map((r) => (
+                <Chip
+                  key={r.id}
+                  label={`${r.title}${r.record_date ? ` · ${formatDate(r.record_date)}` : ''}`}
+                  selected={cart.records.some((x) => x.id === r.id)}
+                  onPress={() => cart.toggleRecord(r)}
+                />
+              ))}
+            </View>
+          </View>
+        ) : null}
         <View style={styles.photoRow}>
           {photos.map((p, i) => (
             <View key={p.uri} style={styles.thumbWrap}>
@@ -139,7 +222,7 @@ export default function NewOrderScreen() {
           </View>
         ) : null}
         <Field
-          label="Or type medicines"
+          label="Anything else? Type it"
           placeholder={'e.g.\nDolo 650 – 1 strip\nPan 40 – 2 strips'}
           value={items}
           onChangeText={setItems}
@@ -148,7 +231,7 @@ export default function NewOrderScreen() {
       </Card>
 
       <Card>
-        <ThemedText type="subtitle">2. Pickup or delivery</ThemedText>
+        <ThemedText type="subtitle">Pickup or delivery</ThemedText>
         <Segmented
           options={[
             { value: 'pickup', label: 'Pickup at store' },
@@ -168,7 +251,7 @@ export default function NewOrderScreen() {
       </Card>
 
       <Card>
-        <ThemedText type="subtitle">3. Payment</ThemedText>
+        <ThemedText type="subtitle">Payment</ThemedText>
         <Segmented
           options={[
             { value: 'upi', label: 'UPI' },
@@ -193,6 +276,8 @@ export default function NewOrderScreen() {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: Spacing.two },
+  line: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: 4 },
+  avatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   photoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   thumbWrap: { position: 'relative' },
   thumb: { width: 76, height: 96, borderRadius: Radius.sm, borderWidth: 1 },

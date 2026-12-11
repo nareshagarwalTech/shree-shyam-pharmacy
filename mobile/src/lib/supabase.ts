@@ -65,6 +65,7 @@ export interface AppOrder {
   payment_method: PaymentMethod;
   payment_status: PaymentStatus;
   items_text: string | null;
+  items: OrderItem[];
   prescription_paths: string[];
   customer_note: string | null;
   delivery_address: string | null;
@@ -91,3 +92,62 @@ export interface AppSettings {
 }
 
 export const PRESCRIPTION_BUCKET = 'prescriptions';
+
+// Migration 029 ---------------------------------------------------------------
+
+export interface Medicine {
+  id: string;
+  brand_name: string;
+  composition: string;
+  form: string | null;
+  pack_size: string | null;
+  manufacturer: string | null;
+  mrp: number | null;
+  selling_price: number | null;
+  in_stock: boolean;
+  rx_required: boolean;
+  drug_schedule: string | null;
+}
+
+export interface OrderItem {
+  medicine_id: string | null;
+  name: string;
+  composition?: string | null;
+  pack_size?: string | null;
+  qty: number;
+  rx_required?: boolean;
+  unit_price?: number | null;
+}
+
+export type RecordKind = 'prescription' | 'lab_report' | 'other';
+
+export interface HealthRecord {
+  id: string;
+  user_id: string;
+  kind: RecordKind;
+  title: string;
+  provider: string | null;
+  record_date: string | null;
+  file_paths: string[];
+  note: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Reminder {
+  id: string;
+  user_id: string;
+  medicine_id: string | null;
+  medicine_name: string;
+  dose: string | null;
+  times: string[];
+  weekdays: number[] | null;
+  start_date: string;
+  end_date: string | null;
+  units_left: number | null;
+  units_per_dose: number;
+  refill_alert_days: number;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}

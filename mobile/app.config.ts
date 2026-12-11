@@ -46,6 +46,12 @@ const config: ExpoConfig = {
       },
     ],
     [
+      'expo-notifications',
+      {
+        color: brand.primaryColor,
+      },
+    ],
+    [
       'expo-image-picker',
       {
         photosPermission: `${brand.displayName} needs your photos so you can attach a prescription to your order.`,

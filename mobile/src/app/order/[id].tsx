@@ -165,6 +165,18 @@ export default function OrderDetailScreen() {
 
       <Card>
         <ThemedText type="subtitle">What you sent</ThemedText>
+        {order.items?.map((it, i) => (
+          <View key={`${it.medicine_id ?? it.name}-${i}`} style={styles.row}>
+            <ThemedText>
+              {it.qty} × {it.name}
+            </ThemedText>
+            {it.rx_required ? (
+              <ThemedText type="small" themeColor="danger">
+                Rx
+              </ThemedText>
+            ) : null}
+          </View>
+        ))}
         {order.items_text ? <ThemedText>{order.items_text}</ThemedText> : null}
         {photoUrls.length > 0 ? (
           <View style={styles.photoRow}>

@@ -1,10 +1,13 @@
-import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import { Colors } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
+import { CartProvider, useCart } from '@/lib/cart';
+import { fetchMedicine } from '@/lib/medicines';
+import { addRefillTapListener } from '@/lib/notifications';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -23,9 +26,21 @@ const theme = {
 function RootNavigator() {
   const { loading, initialized, session, profile } = useAuth();
 
+  const { add } = useCart();
+
   useEffect(() => {
     if (initialized) SplashScreen.hideAsync();
   }, [initialized]);
+
+  // Tapping a "running low" notification puts the medicine in the cart.
+  useEffect(() => {
+    const sub = addRefillTapListener(async (data) => {
+      const med = data.medicineId ? await fetchMedicine(data.medicineId) : null;
+      add(med, data.medicineName);
+      router.navigate('/');
+    });
+    return () => sub.remove();
+  }, [add]);
 
   if (!initialized) return null;
 
@@ -47,6 +62,11 @@ function RootNavigator() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="order/[id]" options={{ headerShown: true, title: 'Order details', headerBackTitle: 'Back' }} />
         <Stack.Screen name="edit-profile" options={{ headerShown: true, title: 'Your details', presentation: 'modal' }} />
+        <Stack.Screen name="account" options={{ headerShown: true, title: 'Account', headerBackTitle: 'Back' }} />
+        <Stack.Screen name="medicine/[id]" options={{ headerShown: true, title: 'Medicine', headerBackTitle: 'Back' }} />
+        <Stack.Screen name="record/new" options={{ headerShown: true, title: 'Add to health locker', presentation: 'modal' }} />
+        <Stack.Screen name="record/[id]" options={{ headerShown: true, title: 'Saved record', headerBackTitle: 'Back' }} />
+        <Stack.Screen name="reminder/[id]" options={{ headerShown: true, title: 'Medicine reminder', presentation: 'modal' }} />
       </Stack.Protected>
     </Stack>
   );
@@ -57,7 +77,9 @@ export default function RootLayout() {
     <ThemeProvider value={theme}>
       <StatusBar style="dark" />
       <AuthProvider>
-        <RootNavigator />
+        <CartProvider>
+          <RootNavigator />
+        </CartProvider>
       </AuthProvider>
     </ThemeProvider>
   );

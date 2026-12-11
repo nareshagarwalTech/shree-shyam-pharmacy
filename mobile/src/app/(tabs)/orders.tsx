@@ -26,6 +26,7 @@ export default function OrdersScreen() {
       {orders.map((o) => {
         const total = orderTotal(o);
         const preview =
+          (o.items?.length ? o.items.map((it) => it.name).join(', ') : '') ||
           o.items_text?.split('\n')[0] ||
           `${o.prescription_paths.length} prescription photo${o.prescription_paths.length === 1 ? '' : 's'}`;
         return (
