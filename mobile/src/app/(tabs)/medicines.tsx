@@ -88,6 +88,6 @@ const styles = StyleSheet.create({
     minHeight: 56,
   },
   // No browser focus ring inside the pill on web; the pill itself is the field.
-  input: { flex: 1, fontSize: 16, paddingVertical: 14, fontFamily: Type.body, ...(Platform.OS === 'web' ? { outlineStyle: 'none' as const } : null) },
+  input: { flex: 1, fontSize: 16, paddingVertical: 14, fontFamily: Type.body, ...(Platform.OS === 'web' ? { outlineWidth: 0 } : null) },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
 });
