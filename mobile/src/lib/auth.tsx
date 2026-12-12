@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
+import { syncReminderNotifications } from '@/lib/notifications';
 import { unregisterPush } from '@/lib/push';
 import { supabase, type AppCustomer } from '@/lib/supabase';
 
@@ -60,7 +61,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshProfile: () => loadProfile(session),
       signOut: async () => {
         await unregisterPush().catch(() => {});
-        await supabase.auth.signOut();
+        // Don't leave this person's pill reminders on a phone they signed out of.
+        await syncReminderNotifications([]).catch(() => {});
+        await supabase.auth.signOut().catch(() => {});
         setProfile(null);
       },
     }),

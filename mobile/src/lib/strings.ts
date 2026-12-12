@@ -399,6 +399,15 @@ export const en = {
   "dose.nudgeTitle": "Did you take {name}?",
   "dose.nudgeBody": "Your dose was 30 minutes ago. Tap Taken or Skip.",
   "dose.week": "Last 7 days: {taken} of {expected} doses taken",
+  "del.button": "Delete account",
+  "del.title": "Delete your account?",
+  "del.body": "This deletes your profile, health locker files, reminders, family members and share links. It can't be undone.",
+  "del.kept": "Past orders and their prescriptions are pharmacy records we must keep by law. They stay, no longer linked to you.",
+  "del.confirm": "Delete my account",
+  "del.cancel": "Keep my account",
+  "del.openOrders": "You have an order in progress. Wait until it is completed or cancel it, then try again.",
+  "del.failed": "Couldn't delete your account. Check your internet and try again, or message the pharmacy.",
+  "account.privacy": "Privacy policy",
 } as const;
 
 export type StringKey = keyof typeof en;
@@ -802,6 +811,15 @@ export const hi: Record<StringKey, string> = {
   "dose.nudgeTitle": "क्या आपने {name} ली?",
   "dose.nudgeBody": "आपकी खुराक 30 मिनट पहले थी। 'ले ली' या 'छोड़ें' दबाएँ।",
   "dose.week": "पिछले 7 दिन: {expected} में से {taken} खुराक ली",
+  "del.button": "खाता हटाएँ",
+  "del.title": "अपना खाता हटाएँ?",
+  "del.body": "इससे आपकी प्रोफ़ाइल, लॉकर की फ़ाइलें, रिमाइंडर, परिवार के सदस्य और शेयर लिंक हट जाएँगे। यह वापस नहीं होगा।",
+  "del.kept": "पुराने ऑर्डर और उनके पर्चे फ़ार्मेसी के रिकॉर्ड हैं, जिन्हें क़ानूनन रखना ज़रूरी है। वे रहेंगे, पर आपसे जुड़े नहीं रहेंगे।",
+  "del.confirm": "मेरा खाता हटाएँ",
+  "del.cancel": "खाता रखें",
+  "del.openOrders": "आपका एक ऑर्डर अभी चल रहा है। उसके पूरा होने तक रुकें या उसे रद्द करें, फिर कोशिश करें।",
+  "del.failed": "खाता नहीं हट सका। इंटरनेट जाँचें और फिर कोशिश करें, या फ़ार्मेसी को मैसेज करें।",
+  "account.privacy": "गोपनीयता नीति",
 };
 
 export const te: Record<StringKey, string> = {
@@ -1203,4 +1221,13 @@ export const te: Record<StringKey, string> = {
   "dose.nudgeTitle": "{name} వేసుకున్నారా?",
   "dose.nudgeBody": "మీ డోస్ 30 నిమిషాల క్రితం. 'వేసుకున్నా' లేదా 'వదిలేయండి' నొక్కండి.",
   "dose.week": "గత 7 రోజులు: {expected}లో {taken} డోసులు వేసుకున్నారు",
+  "del.button": "ఖాతా తొలగించండి",
+  "del.title": "మీ ఖాతాను తొలగించాలా?",
+  "del.body": "ఇది మీ ప్రొఫైల్, లాకర్ ఫైళ్లు, రిమైండర్లు, కుటుంబ సభ్యులు మరియు షేర్ లింక్‌లను తొలగిస్తుంది. దీన్ని తిరిగి పొందలేరు.",
+  "del.kept": "పాత ఆర్డర్లు మరియు వాటి ప్రిస్క్రిప్షన్లు చట్టప్రకారం ఉంచాల్సిన ఫార్మసీ రికార్డులు. అవి ఉంటాయి, కానీ మీతో అనుసంధానం ఉండదు.",
+  "del.confirm": "నా ఖాతా తొలగించండి",
+  "del.cancel": "ఖాతా ఉంచండి",
+  "del.openOrders": "మీ ఆర్డర్ ఒకటి ఇంకా జరుగుతోంది. అది పూర్తయ్యే వరకు ఆగండి లేదా రద్దు చేయండి, తర్వాత మళ్ళీ ప్రయత్నించండి.",
+  "del.failed": "ఖాతా తొలగించలేకపోయాం. ఇంటర్నెట్ చూసి మళ్ళీ ప్రయత్నించండి, లేదా ఫార్మసీకి మెసేజ్ చేయండి.",
+  "account.privacy": "గోప్యతా విధానం",
 };

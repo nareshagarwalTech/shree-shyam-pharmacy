@@ -8,7 +8,9 @@ import brand from './brand.json';
 const config: ExpoConfig = {
   name: brand.displayName,
   slug: 'shree-shyam-pharmacy',
-  version: '0.1.0',
+  // Store version. Build numbers (iOS buildNumber, Android versionCode) are
+  // kept by EAS (appVersionSource: remote) and go up on every production build.
+  version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/images/icon.png',
   scheme: brand.scheme,
@@ -30,6 +32,8 @@ const config: ExpoConfig = {
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
     predictiveBackGestureEnabled: false,
+    // Nothing in the app records audio or needs broad storage access.
+    blockedPermissions: ['android.permission.RECORD_AUDIO', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE'],
     // Firebase config for Android push (EAS file variable GOOGLE_SERVICES_JSON).
     ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
   },
@@ -56,8 +60,10 @@ const config: ExpoConfig = {
     [
       'expo-image-picker',
       {
-        photosPermission: `${brand.displayName} needs your photos so you can attach a prescription to your order.`,
-        cameraPermission: `${brand.displayName} uses the camera to photograph your prescription.`,
+        photosPermission: `${brand.displayName} opens your photos so you can attach a prescription or save a medical report.`,
+        cameraPermission: `${brand.displayName} uses the camera to photograph your prescription or a medical report.`,
+        // No video recording, so don't ask for the microphone.
+        microphonePermission: false,
       },
     ],
   ],

@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
@@ -15,6 +16,7 @@ import { registerForPush, setNotificationPrefs } from '@/lib/push';
 import { syncWithLogs } from '@/lib/reminders';
 import { supabase, type Reminder } from '@/lib/supabase';
 import { openWhatsApp } from '@/lib/whatsapp';
+import { deleteMyAccount } from '@/lib/account';
 
 /** Reminder text is written when it is scheduled, so reschedule after a language change. */
 async function rescheduleInNewLanguage() {
@@ -79,10 +81,17 @@ export default function AccountScreen() {
           />
         </Card>
       </Appear>
+      <Button
+        title={t('account.privacy')}
+        icon="shield-checkmark-outline"
+        variant="ghost"
+        onPress={() => WebBrowser.openBrowserAsync(`${BRAND.websiteUrl}/privacy`)}
+      />
       <Button title={t('account.signOut')} icon="log-out-outline" variant="danger" onPress={signOut} />
       <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
         {BRAND.displayName} v{Constants.expoConfig?.version ?? '0.0.0'}
       </ThemedText>
+      <DeleteAccount />
     </Screen>
   );
 }
@@ -149,3 +158,41 @@ function NotificationPrefs() {
 const styles = StyleSheet.create({
   avatar: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
 });
+
+// App Store and Google Play require in-app account deletion. Two steps, inline
+// (no system alert) so it reads the same on every platform.
+function DeleteAccount() {
+  const t = useT();
+  const { signOut } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function confirm() {
+    setBusy(true);
+    setError(null);
+    const result = await deleteMyAccount();
+    if (result === 'ok') {
+      await signOut().catch(() => {});
+      return;
+    }
+    setBusy(false);
+    setError(t(result === 'open_orders' ? 'del.openOrders' : 'del.failed'));
+  }
+
+  if (!open) {
+    return (
+      <Button title={t('del.button')} icon="trash-outline" variant="ghost" onPress={() => setOpen(true)} />
+    );
+  }
+  return (
+    <Card>
+      <SectionTitle icon="trash" title={t('del.title')} />
+      <ThemedText type="small" themeColor="textSecondary">{t('del.body')}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">{t('del.kept')}</ThemedText>
+      {error ? <ErrorText>{error}</ErrorText> : null}
+      <Button title={t('del.confirm')} icon="trash-outline" variant="danger" loading={busy} onPress={confirm} />
+      <Button title={t('del.cancel')} variant="secondary" disabled={busy} onPress={() => setOpen(false)} />
+    </Card>
+  );
+}
