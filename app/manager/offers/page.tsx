@@ -1,0 +1,531 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { format } from 'date-fns';
+import {
+  ArrowLeft,
+  CalendarClock,
+  IndianRupee,
+  Pause,
+  Pencil,
+  Percent,
+  Play,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Ticket,
+  Users,
+  X,
+} from 'lucide-react';
+
+import Toast from '@/components/Toast';
+import { useManagerAuth } from '@/components/ManagerAuthProvider';
+import { COUPON_CODE_RE, couponDiscount } from '@/lib/offers';
+import type { AppDiscountType, AppOfferWithStats } from '@/lib/supabase';
+
+interface Group {
+  id: string;
+  name: string;
+}
+
+type Phase = 'live' | 'scheduled' | 'ended' | 'paused';
+
+function phaseOf(o: AppOfferWithStats, now: number): Phase {
+  if (!o.is_active) return 'paused';
+  if (new Date(o.valid_from).getTime() > now) return 'scheduled';
+  if (o.valid_to && new Date(o.valid_to).getTime() <= now) return 'ended';
+  if (o.total_limit != null && o.uses >= o.total_limit) return 'ended';
+  return 'live';
+}
+
+const PHASE_STYLE: Record<Phase, { label: string; cls: string }> = {
+  live: { label: 'Live', cls: 'bg-lime-100 text-lime-900' },
+  scheduled: { label: 'Scheduled', cls: 'bg-blue-100 text-blue-800' },
+  ended: { label: 'Ended', cls: 'bg-gray-100 text-gray-600' },
+  paused: { label: 'Paused', cls: 'bg-amber-100 text-amber-800' },
+};
+
+/** Form state: strings for inputs, converted on save. */
+interface Draft {
+  id?: string;
+  title: string;
+  message: string;
+  image_url: string;
+  code: string;
+  discount_type: AppDiscountType;
+  discount_value: string;
+  max_discount: string;
+  min_order: string;
+  valid_from: string; // yyyy-MM-ddTHH:mm (local)
+  valid_to: string;
+  per_customer_limit: string;
+  total_limit: string;
+  first_order_only: boolean;
+  audience_group_id: string;
+}
+
+const toLocalInput = (iso: string | null) => (iso ? format(new Date(iso), "yyyy-MM-dd'T'HH:mm") : '');
+
+function emptyDraft(): Draft {
+  return {
+    title: '',
+    message: '',
+    image_url: '',
+    code: '',
+    discount_type: 'percent',
+    discount_value: '10',
+    max_discount: '',
+    min_order: '0',
+    valid_from: toLocalInput(new Date().toISOString()),
+    valid_to: '',
+    per_customer_limit: '1',
+    total_limit: '',
+    first_order_only: false,
+    audience_group_id: '',
+  };
+}
+
+function draftFrom(o: AppOfferWithStats): Draft {
+  return {
+    id: o.id,
+    title: o.title,
+    message: o.message ?? '',
+    image_url: o.image_url ?? '',
+    code: o.code ?? '',
+    discount_type: o.discount_type,
+    discount_value: String(o.discount_value),
+    max_discount: o.max_discount != null ? String(o.max_discount) : '',
+    min_order: String(o.min_order),
+    valid_from: toLocalInput(o.valid_from),
+    valid_to: toLocalInput(o.valid_to),
+    per_customer_limit: String(o.per_customer_limit),
+    total_limit: o.total_limit != null ? String(o.total_limit) : '',
+    first_order_only: o.first_order_only,
+    audience_group_id: o.audience_group_id ?? '',
+  };
+}
+
+function Money({ value }: { value: number }) {
+  return (
+    <span className="inline-flex items-center">
+      <IndianRupee className="w-3 h-3" />
+      {value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+    </span>
+  );
+}
+
+export default function OffersPage() {
+  const { token, logout } = useManagerAuth();
+  const [offers, setOffers] = useState<AppOfferWithStats[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [cap, setCap] = useState(20);
+  const [capDraft, setCapDraft] = useState('20');
+  const [loading, setLoading] = useState(true);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  const api = useCallback(
+    async (method: 'GET' | 'POST' | 'PATCH', body?: unknown) => {
+      const res = await fetch('/api/offers', {
+        method,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token ?? ''}` },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        // Manager sessions from before this page have no token: log in again.
+        logout();
+        throw new Error('Please log in again');
+      }
+      if (!res.ok) throw new Error(json?.error || 'Request failed');
+      return json;
+    },
+    [token, logout],
+  );
+
+  const load = useCallback(async () => {
+    try {
+      const json = await api('GET');
+      setOffers(json.offers ?? []);
+      setGroups(json.groups ?? []);
+      const c = Number(json.settings?.max_discount_percent ?? 20);
+      setCap(c);
+      setCapDraft(String(c));
+      setNow(Date.now());
+    } catch (e) {
+      setToast({ message: e instanceof Error ? e.message : 'Could not load offers', type: 'error' });
+    } finally {
+      setLoading(false);
+    }
+  }, [api]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const groupName = useMemo(() => new Map(groups.map((g) => [g.id, g.name])), [groups]);
+
+  const save = async () => {
+    if (!draft) return;
+    const code = draft.code.trim().toUpperCase();
+    if (!draft.title.trim()) return setToast({ message: 'Give the offer a title', type: 'error' });
+    if (code && !COUPON_CODE_RE.test(code)) {
+      return setToast({ message: 'Code must be 3–20 letters or digits, no spaces', type: 'error' });
+    }
+    const body = {
+      ...(draft.id ? { id: draft.id } : {}),
+      title: draft.title,
+      message: draft.message,
+      image_url: draft.image_url,
+      code,
+      discount_type: draft.discount_type,
+      discount_value: code ? draft.discount_value : 0,
+      max_discount: draft.discount_type === 'percent' ? draft.max_discount : '',
+      min_order: draft.min_order,
+      valid_from: draft.valid_from ? new Date(draft.valid_from).toISOString() : '',
+      valid_to: draft.valid_to ? new Date(draft.valid_to).toISOString() : null,
+      per_customer_limit: draft.per_customer_limit,
+      total_limit: draft.total_limit,
+      first_order_only: draft.first_order_only,
+      audience_group_id: draft.audience_group_id || null,
+    };
+    setSaving(true);
+    try {
+      await api(draft.id ? 'PATCH' : 'POST', body);
+      setToast({ message: draft.id ? 'Offer updated' : 'Offer created', type: 'success' });
+      setDraft(null);
+      await load();
+    } catch (e) {
+      setToast({ message: e instanceof Error ? e.message : 'Could not save', type: 'error' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggle = async (o: AppOfferWithStats) => {
+    try {
+      await api('PATCH', { id: o.id, is_active: !o.is_active });
+      setToast({ message: o.is_active ? 'Offer paused' : 'Offer resumed', type: 'success' });
+      await load();
+    } catch (e) {
+      setToast({ message: e instanceof Error ? e.message : 'Could not update', type: 'error' });
+    }
+  };
+
+  const saveCap = async () => {
+    try {
+      const json = await api('PATCH', { settings: { max_discount_percent: capDraft } });
+      setCap(Number(json.settings.max_discount_percent));
+      setToast({ message: 'Discount cap saved', type: 'success' });
+    } catch (e) {
+      setToast({ message: e instanceof Error ? e.message : 'Could not save cap', type: 'error' });
+    }
+  };
+
+  const sorted = useMemo(() => {
+    const order: Record<Phase, number> = { live: 0, scheduled: 1, paused: 2, ended: 3 };
+    return [...offers].sort((a, b) => order[phaseOf(a, now)] - order[phaseOf(b, now)]);
+  }, [offers, now]);
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-lime-50/50 via-white to-emerald-50/40">
+      <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center gap-3">
+          <Link href="/manager" className="p-2 -ml-2 rounded-lg hover:bg-gray-100 text-gray-600" aria-label="Back">
+            <ArrowLeft className="w-5 h-5" />
+          </Link>
+          <div className="flex-1">
+            <div className="text-xs uppercase tracking-wider text-lime-700 font-semibold">Manager · Kit app</div>
+            <h1 className="font-display font-bold text-gray-900 flex items-center gap-2">
+              <Ticket className="w-5 h-5 text-lime-600" /> Offers &amp; coupons
+            </h1>
+          </div>
+          <button onClick={load} className="p-2 rounded-lg hover:bg-gray-100 text-gray-600" aria-label="Refresh">
+            <RefreshCw className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => setDraft(emptyDraft())}
+            className="inline-flex items-center gap-1.5 bg-gray-900 text-white rounded-lg px-3 py-2 text-sm font-semibold"
+          >
+            <Plus className="w-4 h-4" /> New offer
+          </button>
+        </div>
+      </header>
+
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-4">
+        <div className="bg-white rounded-xl border p-4 flex flex-wrap items-center gap-3 text-sm">
+          <ShieldCheck className="w-5 h-5 text-emerald-600" />
+          <div className="flex-1 min-w-[220px]">
+            <div className="font-semibold text-gray-900">Store-wide discount cap</div>
+            <div className="text-gray-500">No coupon can take off more than this share of an order, whatever the offer says.</div>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="number" min="0" max="100" value={capDraft} onChange={(e) => setCapDraft(e.target.value)}
+              className="w-20 border rounded-lg px-2 py-1.5" aria-label="Cap percent"
+            />
+            <span>%</span>
+            <button
+              onClick={saveCap} disabled={capDraft === String(cap)}
+              className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold disabled:opacity-40"
+            >
+              Save
+            </button>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="text-center text-gray-500 py-12">Loading…</div>
+        ) : sorted.length === 0 ? (
+          <div className="bg-white rounded-xl border p-10 text-center text-gray-500">
+            <Ticket className="w-8 h-8 mx-auto mb-2 text-gray-300" />
+            No offers yet. Create one and it shows on the app&apos;s Home and Offers screens.
+          </div>
+        ) : (
+          <ul className="space-y-3">
+            {sorted.map((o) => {
+              const phase = PHASE_STYLE[phaseOf(o, now)];
+              return (
+                <li key={o.id} className="bg-white rounded-xl border p-4 flex flex-wrap gap-4 items-start">
+                  <div className="flex-1 min-w-[240px] space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${phase.cls}`}>{phase.label}</span>
+                      <span className="font-semibold text-gray-900">{o.title}</span>
+                      {o.code ? (
+                        <span className="font-mono text-xs px-2 py-0.5 rounded bg-gray-900 text-lime-300 tracking-wider">{o.code}</span>
+                      ) : null}
+                    </div>
+                    {o.message ? <p className="text-sm text-gray-600">{o.message}</p> : null}
+                    <div className="text-xs text-gray-500 flex flex-wrap gap-x-3 gap-y-1">
+                      {o.code ? (
+                        <span className="inline-flex items-center gap-1">
+                          {o.discount_type === 'percent' ? <Percent className="w-3 h-3" /> : <IndianRupee className="w-3 h-3" />}
+                          {o.discount_type === 'percent' ? `${Number(o.discount_value)}% off` : `${Number(o.discount_value)} off`}
+                          {o.max_discount != null ? <> · up to <Money value={Number(o.max_discount)} /></> : null}
+                          {Number(o.min_order) > 0 ? <> · min order <Money value={Number(o.min_order)} /></> : null}
+                        </span>
+                      ) : (
+                        <span>Announcement only (no code)</span>
+                      )}
+                      <span className="inline-flex items-center gap-1">
+                        <CalendarClock className="w-3 h-3" />
+                        {format(new Date(o.valid_from), 'dd MMM yyyy, h:mm a')}
+                        {o.valid_to ? ` → ${format(new Date(o.valid_to), 'dd MMM yyyy, h:mm a')}` : ' → no end'}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Users className="w-3 h-3" />
+                        {o.audience_group_id ? groupName.get(o.audience_group_id) ?? 'Group' : 'All app customers'}
+                        {o.first_order_only ? ' · first order only' : ''}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-right text-sm space-y-1">
+                    <div>
+                      <span className="font-semibold">{o.uses}</span>
+                      {o.total_limit != null ? ` / ${o.total_limit}` : ''} uses
+                    </div>
+                    <div className="text-gray-500 text-xs">
+                      <Money value={o.discount_given} /> given
+                    </div>
+                    <div className="flex gap-1 justify-end pt-1">
+                      <button onClick={() => setDraft(draftFrom(o))} className="p-1.5 rounded-lg hover:bg-gray-100" aria-label="Edit">
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button onClick={() => toggle(o)} className="p-1.5 rounded-lg hover:bg-gray-100" aria-label={o.is_active ? 'Pause' : 'Resume'}>
+                        {o.is_active ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </main>
+
+      {draft ? (
+        <OfferForm
+          draft={draft}
+          setDraft={setDraft}
+          groups={groups}
+          cap={cap}
+          saving={saving}
+          onSave={save}
+          onClose={() => setDraft(null)}
+        />
+      ) : null}
+
+      {toast ? <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} /> : null}
+    </div>
+  );
+}
+
+function OfferForm({
+  draft,
+  setDraft,
+  groups,
+  cap,
+  saving,
+  onSave,
+  onClose,
+}: {
+  draft: Draft;
+  setDraft: (d: Draft) => void;
+  groups: Group[];
+  cap: number;
+  saving: boolean;
+  onSave: () => void;
+  onClose: () => void;
+}) {
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft({ ...draft, [k]: v });
+  const hasCode = draft.code.trim() !== '';
+  const sample = 500;
+  const sampleOff = couponDiscount(
+    {
+      discount_type: draft.discount_type,
+      discount_value: Number(draft.discount_value || 0),
+      max_discount: draft.discount_type === 'percent' && draft.max_discount ? Number(draft.max_discount) : null,
+      min_order: Number(draft.min_order || 0),
+    },
+    sample,
+    cap,
+  );
+  const input = 'mt-1 w-full border rounded-lg px-2.5 py-2 text-sm';
+  const label = 'block text-xs font-medium text-gray-600';
+
+  return (
+    <div className="fixed inset-0 z-20 bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onClose}>
+      <div
+        className="bg-white w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl max-h-[92vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sticky top-0 bg-white border-b px-5 py-3 flex items-center">
+          <h2 className="font-semibold flex-1">{draft.id ? 'Edit offer' : 'New offer'}</h2>
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100" aria-label="Close">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-5">
+          <section className="space-y-3">
+            <label className={label}>
+              Title (shown in the app)
+              <input className={input} maxLength={80} value={draft.title} onChange={(e) => set('title', e.target.value)}
+                placeholder="Diwali week: 10% off" />
+            </label>
+            <label className={label}>
+              Message
+              <textarea className={input} rows={2} maxLength={500} value={draft.message}
+                onChange={(e) => set('message', e.target.value)} placeholder="On all orders above 300. Valid till Sunday." />
+            </label>
+            <label className={label}>
+              Image link (optional, https://…)
+              <input className={input} value={draft.image_url} onChange={(e) => set('image_url', e.target.value)} />
+            </label>
+          </section>
+
+          <section className="space-y-3 border-t pt-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className={label}>
+                Coupon code (leave empty for an announcement)
+                <input className={`${input} font-mono uppercase tracking-wider`} maxLength={20} value={draft.code}
+                  onChange={(e) => set('code', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} placeholder="DIWALI10" />
+              </label>
+              {hasCode ? (
+                <div className={label}>
+                  Discount
+                  <div className="mt-1 flex gap-2">
+                    <select className="border rounded-lg px-2 py-2 text-sm" value={draft.discount_type}
+                      onChange={(e) => set('discount_type', e.target.value as AppDiscountType)}>
+                      <option value="percent">% off</option>
+                      <option value="flat">Flat off</option>
+                    </select>
+                    <input className="flex-1 border rounded-lg px-2.5 py-2 text-sm" type="number" min="0"
+                      max={draft.discount_type === 'percent' ? 100 : undefined}
+                      value={draft.discount_value} onChange={(e) => set('discount_value', e.target.value)} />
+                  </div>
+                </div>
+              ) : null}
+            </div>
+            {hasCode ? (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {draft.discount_type === 'percent' ? (
+                    <label className={label}>
+                      Max discount (optional)
+                      <input className={input} type="number" min="0" value={draft.max_discount}
+                        onChange={(e) => set('max_discount', e.target.value)} placeholder="No limit" />
+                    </label>
+                  ) : null}
+                  <label className={label}>
+                    Minimum order
+                    <input className={input} type="number" min="0" value={draft.min_order}
+                      onChange={(e) => set('min_order', e.target.value)} />
+                  </label>
+                  <label className={label}>
+                    Uses per customer
+                    <input className={input} type="number" min="1" max="100" value={draft.per_customer_limit}
+                      onChange={(e) => set('per_customer_limit', e.target.value)} />
+                  </label>
+                  <label className={label}>
+                    Total uses (optional)
+                    <input className={input} type="number" min="1" value={draft.total_limit}
+                      onChange={(e) => set('total_limit', e.target.value)} placeholder="No limit" />
+                  </label>
+                </div>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={draft.first_order_only} onChange={(e) => set('first_order_only', e.target.checked)} />
+                  First order only
+                </label>
+                <p className="text-xs text-gray-500 bg-gray-50 rounded-lg p-2.5">
+                  On a <Money value={sample} /> order this takes off <strong><Money value={sampleOff} /></strong>.
+                  The store cap of {cap}% always applies; the pharmacist sees the discount when pricing the order.
+                </p>
+              </>
+            ) : null}
+          </section>
+
+          <section className="space-y-3 border-t pt-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className={label}>
+                Show from
+                <input className={input} type="datetime-local" value={draft.valid_from}
+                  onChange={(e) => set('valid_from', e.target.value)} />
+              </label>
+              <label className={label}>
+                Ends (optional)
+                <input className={input} type="datetime-local" value={draft.valid_to}
+                  onChange={(e) => set('valid_to', e.target.value)} />
+              </label>
+            </div>
+            <label className={label}>
+              Who sees it
+              <select className={input} value={draft.audience_group_id} onChange={(e) => set('audience_group_id', e.target.value)}>
+                <option value="">All app customers</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>Customer group: {g.name}</option>
+                ))}
+              </select>
+            </label>
+            {draft.audience_group_id ? (
+              <p className="text-xs text-gray-500">
+                Only app customers linked to a store customer in this group will see it.
+              </p>
+            ) : null}
+          </section>
+        </div>
+
+        <div className="sticky bottom-0 bg-white border-t px-5 py-3 flex justify-end gap-2">
+          <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm hover:bg-gray-100">Cancel</button>
+          <button onClick={onSave} disabled={saving}
+            className="px-4 py-2 rounded-lg text-sm font-semibold bg-gray-900 text-white disabled:opacity-50">
+            {saving ? 'Saving…' : draft.id ? 'Save changes' : 'Create offer'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

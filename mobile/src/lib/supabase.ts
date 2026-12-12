@@ -76,6 +76,9 @@ export interface AppOrder {
   staff_note: string | null;
   upi_ref: string | null;
   cancel_reason: string | null;
+  /** Migration 030: coupon used and the discount line set when priced. */
+  coupon_code: string | null;
+  discount_amount: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -151,3 +154,49 @@ export interface Reminder {
   created_at: string;
   updated_at: string;
 }
+
+// Migration 030 ---------------------------------------------------------------
+
+export type DiscountType = 'percent' | 'flat';
+
+/** Row from app_list_offers(). */
+export interface Offer {
+  id: string;
+  title: string;
+  message: string | null;
+  image_url: string | null;
+  code: string | null;
+  discount_type: DiscountType;
+  discount_value: number;
+  max_discount: number | null;
+  min_order: number;
+  valid_to: string | null;
+  first_order_only: boolean;
+  /** False once this customer has used up the code. */
+  usable: boolean;
+}
+
+export type CouponProblem =
+  | 'not_found'
+  | 'not_started'
+  | 'expired'
+  | 'not_for_you'
+  | 'used_up'
+  | 'already_used'
+  | 'first_order_only'
+  | 'min_order';
+
+/** Result of app_check_coupon(). */
+export type CouponCheck =
+  | { ok: false; reason: CouponProblem; min_order?: number }
+  | {
+      ok: true;
+      code: string;
+      title: string;
+      discount_type: DiscountType;
+      discount_value: number;
+      max_discount: number | null;
+      min_order: number;
+      /** Likely discount on the cart's listed prices, or null if it can't be priced yet. */
+      estimate: number | null;
+    };

@@ -9,6 +9,9 @@ import type { AppOrder, AppOrderStatus, AppPaymentStatus } from '@/lib/supabase'
  *
  * GET   /api/online-orders?view=open|all   -> { orders, settings }
  * PATCH /api/online-orders  { id, ...changes }   -> { order }
+ *   With a coupon on the order, setting quoted_amount also sets the discount
+ *   line to the most the coupon allows, unless discount_amount is sent (the
+ *   database caps it either way, migration 030).
  * PATCH /api/online-orders  { settings: {...} }  -> { settings }
  *
  * Requires the Bearer token issued by /api/login (staff or manager tier).
@@ -48,7 +51,8 @@ export async function GET(req: Request) {
   const db = getSupabaseAdmin();
   const view = new URL(req.url).searchParams.get('view') === 'all' ? 'all' : 'open';
 
-  let query = db.from('app_orders').select('*').order('created_at', { ascending: false }).limit(200);
+  let query = db.from('app_orders')
+    .select('*, offer:app_offers(title, discount_type, discount_value, max_discount, min_order)').order('created_at', { ascending: false }).limit(200);
   if (view === 'open') query = query.in('status', OPEN_STATUSES);
   const [{ data: orders, error }, { data: settings }] = await Promise.all([
     query,
@@ -116,11 +120,21 @@ export async function PATCH(req: Request) {
       delivery_fee: money(body.delivery_fee),
       staff_note: text(body.staff_note),
       cancel_reason: text(body.cancel_reason, 300),
+      discount_amount: money(body.discount_amount) ?? undefined,
     };
+    if (update.quoted_amount != null && update.discount_amount === undefined) {
+      const { data: max, error: maxError } = await db.rpc('app_order_max_discount', {
+        p_order_id: body.id,
+        p_amount: update.quoted_amount,
+      });
+      if (maxError) return NextResponse.json({ error: maxError.message }, { status: 500 });
+      update.discount_amount = Number(max ?? 0);
+    }
     const clean = Object.fromEntries(Object.entries(update).filter(([, v]) => v !== undefined));
     if (Object.keys(clean).length === 0) return bad('Nothing to update');
 
-    const { data, error } = await db.from('app_orders').update(clean).eq('id', body.id).select().single();
+    const { data, error } = await db.from('app_orders').update(clean).eq('id', body.id)
+      .select('*, offer:app_offers(title, discount_type, discount_value, max_discount, min_order)').single();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ order: data });
   } catch (e) {

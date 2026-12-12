@@ -18,9 +18,11 @@ export function formatDateTime(iso: string): string {
   });
 }
 
-export function orderTotal(order: Pick<AppOrder, 'quoted_amount' | 'delivery_fee'>): number | null {
+export function orderTotal(
+  order: Pick<AppOrder, 'quoted_amount' | 'delivery_fee'> & Partial<Pick<AppOrder, 'discount_amount'>>,
+): number | null {
   if (order.quoted_amount == null) return null;
-  return Number(order.quoted_amount) + Number(order.delivery_fee ?? 0);
+  return Number(order.quoted_amount) - Number(order.discount_amount ?? 0) + Number(order.delivery_fee ?? 0);
 }
 
 export function statusLabel(status: OrderStatus): string {

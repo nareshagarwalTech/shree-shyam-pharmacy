@@ -12,6 +12,7 @@ import {
   Send,
   Settings,
   ShoppingBag,
+  Ticket,
   Store,
   XCircle,
 } from 'lucide-react';
@@ -20,6 +21,7 @@ import DashboardHeader from '@/components/DashboardHeader';
 import PhoneLink from '@/components/PhoneLink';
 import Toast from '@/components/Toast';
 import { useAuth } from '@/components/AuthProvider';
+import { couponDiscount } from '@/lib/offers';
 import type { AppOrderStatus, AppOrderWithFiles, AppPaymentStatus, AppSettings } from '@/lib/supabase';
 
 const STATUS_STYLE: Record<AppOrderStatus, { label: string; cls: string }> = {
@@ -46,6 +48,7 @@ type Patch = Partial<{
   delivery_fee: number | string | null;
   staff_note: string | null;
   cancel_reason: string | null;
+  discount_amount: number | string | null;
 }>;
 
 export default function OnlineOrdersPage() {
@@ -169,7 +172,9 @@ export default function OnlineOrdersPage() {
             No {view === 'open' ? 'open ' : ''}online orders yet.
           </div>
         ) : (
-          orders.map((o) => <OrderCard key={o.id} order={o} onUpdate={update} />)
+          orders.map((o) => (
+            <OrderCard key={o.id} order={o} onUpdate={update} discountCap={Number(settings?.max_discount_percent ?? 20)} />
+          ))
         )}
       </main>
       {toast ? <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} /> : null}
@@ -180,13 +185,19 @@ export default function OnlineOrdersPage() {
 function OrderCard({
   order,
   onUpdate,
+  discountCap,
 }: {
   order: AppOrderWithFiles;
   onUpdate: (id: string, patch: Patch, success: string) => Promise<void>;
+  discountCap: number;
 }) {
   const [amount, setAmount] = useState(order.quoted_amount?.toString() ?? '');
   const [fee, setFee] = useState(order.delivery_fee?.toString() ?? '0');
   const [note, setNote] = useState(order.staff_note ?? '');
+  // Empty = give the full coupon discount for the amount entered.
+  const [discount, setDiscount] = useState(
+    order.coupon_code && order.quoted_amount != null ? Number(order.discount_amount ?? 0).toString() : '',
+  );
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -199,7 +210,11 @@ function OrderCard({
 
   const st = STATUS_STYLE[order.status];
   const pay = PAYMENT_STYLE[order.payment_status];
-  const total = order.quoted_amount != null ? Number(order.quoted_amount) + Number(order.delivery_fee ?? 0) : null;
+  const discountGiven = Number(order.discount_amount ?? 0);
+  const total = order.quoted_amount != null
+    ? Number(order.quoted_amount) - discountGiven + Number(order.delivery_fee ?? 0)
+    : null;
+  const maxDiscount = order.offer && amount !== '' ? couponDiscount(order.offer, Number(amount), discountCap) : 0;
   const closed = order.status === 'completed' || order.status === 'cancelled';
   const canQuote = order.status === 'placed' || order.status === 'quoted';
 
@@ -265,14 +280,35 @@ function OrderCard({
       ) : null}
       {order.customer_note ? <p className="text-sm text-gray-600">Customer note: {order.customer_note}</p> : null}
       {order.delivery_address ? <p className="text-sm text-gray-600">Deliver to: {order.delivery_address}</p> : null}
+      {order.coupon_code ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-lime-100 text-lime-900 font-semibold">
+            <Ticket className="w-3.5 h-3.5" /> {order.coupon_code}
+          </span>
+          {order.offer ? <span className="text-gray-600">{order.offer.title}</span> : null}
+          {discountGiven > 0 ? (
+            <span className="inline-flex items-center text-emerald-700 font-semibold">
+              − <IndianRupee className="w-3 h-3" />{discountGiven.toFixed(2)} discount
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       {canQuote ? (
-        <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_2fr_auto] gap-2 items-end">
+        <div className={`grid grid-cols-1 gap-2 items-end ${order.coupon_code ? 'sm:grid-cols-[1fr_1fr_1fr_2fr_auto]' : 'sm:grid-cols-[1fr_1fr_2fr_auto]'}`}>
           <label className="text-xs text-gray-600">
             Medicines amount
             <input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)}
               className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" />
           </label>
+          {order.coupon_code ? (
+            <label className="text-xs text-gray-600">
+              Coupon discount {amount !== '' ? <span className="text-gray-400">(max {maxDiscount.toFixed(2)})</span> : null}
+              <input type="number" min="0" step="0.01" value={discount} placeholder={amount !== '' ? maxDiscount.toFixed(2) : 'auto'}
+                onChange={(e) => setDiscount(e.target.value)}
+                className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" />
+            </label>
+          ) : null}
           <label className="text-xs text-gray-600">
             Delivery fee
             <input type="number" min="0" step="1" value={fee} onChange={(e) => setFee(e.target.value)}
@@ -286,7 +322,16 @@ function OrderCard({
           <button
             disabled={busy || amount === ''}
             onClick={() =>
-              run({ status: 'quoted', quoted_amount: amount, delivery_fee: fee || 0, staff_note: note || null }, `Price sent for #${order.order_no}`)
+              run(
+                {
+                  status: 'quoted',
+                  quoted_amount: amount,
+                  delivery_fee: fee || 0,
+                  staff_note: note || null,
+                  ...(order.coupon_code && discount !== '' ? { discount_amount: discount } : {}),
+                },
+                `Price sent for #${order.order_no}`,
+              )
             }
             className="inline-flex items-center justify-center gap-1 bg-emerald-600 text-white rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-50">
             <Send className="w-4 h-4" /> {order.status === 'quoted' ? 'Update price' : 'Send price'}

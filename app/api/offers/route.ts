@@ -1,0 +1,176 @@
+import { NextResponse } from 'next/server';
+
+import { COUPON_CODE_RE } from '@/lib/offers';
+import { getSupabaseAdmin } from '@/lib/supabase-admin';
+import { staffTierFromRequest } from '@/lib/staff-token';
+import type { AppOffer } from '@/lib/supabase';
+
+/**
+ * Manager-only offers and coupon codes for the customer app (migration 030).
+ *
+ * GET   /api/offers               -> { offers (with uses), groups, settings }
+ * POST  /api/offers  {...offer}   -> { offer }
+ * PATCH /api/offers  { id, ...changes }  -> { offer }
+ * PATCH /api/offers  { settings: { max_discount_percent } } -> { settings }
+ *
+ * Requires the manager-tier Bearer token from /api/login. Staff tier is
+ * refused: only the manager login creates or sends offers.
+ */
+
+function deny() {
+  return NextResponse.json({ error: 'Manager login needed' }, { status: 401 });
+}
+function bad(message: string) {
+  return NextResponse.json({ error: message }, { status: 400 });
+}
+
+class InputError extends Error {}
+
+function num(v: unknown, { min = 0, max = 1_000_000, int = false } = {}): number | null {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < min || n > max || (int && !Number.isInteger(n))) {
+    throw new InputError('Invalid number');
+  }
+  return Math.round(n * 100) / 100;
+}
+
+function str(v: unknown, max: number): string | null {
+  if (v === null || v === undefined) return null;
+  const s = String(v).trim().slice(0, max);
+  return s === '' ? null : s;
+}
+
+function date(v: unknown): string | null {
+  if (v === null || v === undefined || v === '') return null;
+  const d = new Date(String(v));
+  if (Number.isNaN(d.getTime())) throw new InputError('Invalid date');
+  return d.toISOString();
+}
+
+/** Validates and normalises the editable fields; only keys present in `body` are returned. */
+function offerFields(body: Record<string, unknown>, creating: boolean): Partial<AppOffer> {
+  const out: Partial<AppOffer> = {};
+  const has = (k: string) => creating || k in body;
+
+  if (has('title')) {
+    const title = str(body.title, 80);
+    if (!title) throw new InputError('Title is required');
+    out.title = title;
+  }
+  if (has('message')) out.message = str(body.message, 500);
+  if (has('image_url')) {
+    const url = str(body.image_url, 500);
+    if (url && !/^https:\/\//.test(url)) throw new InputError('Image link must start with https://');
+    out.image_url = url;
+  }
+  if (has('code')) {
+    const code = str(body.code, 20)?.toUpperCase() ?? null;
+    if (code && !COUPON_CODE_RE.test(code)) throw new InputError('Code must be 3–20 letters or digits, no spaces');
+    out.code = code;
+  }
+  if (has('discount_type')) {
+    const t = body.discount_type ?? 'percent';
+    if (t !== 'percent' && t !== 'flat') throw new InputError('Invalid discount type');
+    out.discount_type = t;
+  }
+  if (has('discount_value')) out.discount_value = num(body.discount_value) ?? 0;
+  if (out.discount_type === 'percent' && (out.discount_value ?? 0) > 100) throw new InputError('Percent must be 100 or less');
+  if (has('max_discount')) {
+    const m = num(body.max_discount);
+    out.max_discount = m && m > 0 ? m : null;
+  }
+  if (has('min_order')) out.min_order = num(body.min_order) ?? 0;
+  if (has('valid_from')) out.valid_from = date(body.valid_from) ?? new Date().toISOString();
+  if (has('valid_to')) out.valid_to = date(body.valid_to);
+  if (out.valid_from && out.valid_to && out.valid_to <= out.valid_from) throw new InputError('End date must be after start');
+  if (has('per_customer_limit')) out.per_customer_limit = num(body.per_customer_limit, { min: 1, max: 100, int: true }) ?? 1;
+  if (has('total_limit')) out.total_limit = num(body.total_limit, { min: 1, max: 1_000_000, int: true });
+  if (has('first_order_only')) out.first_order_only = body.first_order_only === true;
+  if (has('audience_group_id')) {
+    const g = str(body.audience_group_id, 40);
+    if (g && !/^[0-9a-f-]{36}$/i.test(g)) throw new InputError('Invalid group');
+    out.audience_group_id = g;
+  }
+  if (has('is_active')) out.is_active = body.is_active !== false;
+  return out;
+}
+
+function dbError(message: string) {
+  if (/app_offers_code_key|duplicate key/.test(message)) return bad('That code is already used by another offer');
+  if (/app_offers_dates/.test(message)) return bad('End date must be after start');
+  return NextResponse.json({ error: message }, { status: 500 });
+}
+
+export async function GET(req: Request) {
+  if (staffTierFromRequest(req) !== 'manager') return deny();
+  const db = getSupabaseAdmin();
+  const [offers, stats, groups, settings] = await Promise.all([
+    db.from('app_offers').select('*').order('created_at', { ascending: false }).limit(200),
+    db.from('app_offer_stats').select('*'),
+    db.from('groups').select('id, name').eq('is_active', true).order('sort_order').order('name'),
+    db.from('app_settings').select('max_discount_percent').eq('id', 1).maybeSingle(),
+  ]);
+  if (offers.error) return dbError(offers.error.message);
+
+  const byOffer = new Map((stats.data ?? []).map((s) => [s.offer_id as string, s]));
+  return NextResponse.json({
+    offers: (offers.data ?? []).map((o) => {
+      const s = byOffer.get(o.id);
+      return { ...o, uses: Number(s?.uses ?? 0), customers: Number(s?.customers ?? 0), discount_given: Number(s?.discount_given ?? 0) };
+    }),
+    groups: groups.data ?? [],
+    settings: settings.data ?? { max_discount_percent: 20 },
+  });
+}
+
+async function readBody(req: Request): Promise<Record<string, unknown> | null> {
+  try {
+    const b = await req.json();
+    return b && typeof b === 'object' ? b : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function POST(req: Request) {
+  if (staffTierFromRequest(req) !== 'manager') return deny();
+  const body = await readBody(req);
+  if (!body) return bad('Bad request');
+  try {
+    const fields = offerFields(body, true);
+    const { data, error } = await getSupabaseAdmin().from('app_offers').insert(fields).select().single();
+    if (error) return dbError(error.message);
+    return NextResponse.json({ offer: data });
+  } catch (e) {
+    if (e instanceof InputError) return bad(e.message);
+    throw e;
+  }
+}
+
+export async function PATCH(req: Request) {
+  if (staffTierFromRequest(req) !== 'manager') return deny();
+  const body = await readBody(req);
+  if (!body) return bad('Bad request');
+  const db = getSupabaseAdmin();
+  try {
+    if (body.settings && typeof body.settings === 'object') {
+      const pct = num((body.settings as Record<string, unknown>).max_discount_percent, { max: 100 });
+      if (pct == null) return bad('Enter a cap between 0 and 100');
+      const { data, error } = await db.from('app_settings').update({ max_discount_percent: pct }).eq('id', 1)
+        .select('max_discount_percent').single();
+      if (error) return dbError(error.message);
+      return NextResponse.json({ settings: data });
+    }
+
+    if (typeof body.id !== 'string') return bad('Missing offer id');
+    const fields = offerFields(body, false);
+    if (Object.keys(fields).length === 0) return bad('Nothing to update');
+    const { data, error } = await db.from('app_offers').update(fields).eq('id', body.id).select().single();
+    if (error) return dbError(error.message);
+    return NextResponse.json({ offer: data });
+  } catch (e) {
+    if (e instanceof InputError) return bad(e.message);
+    throw e;
+  }
+}

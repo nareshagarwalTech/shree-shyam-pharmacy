@@ -121,10 +121,22 @@ export default function OrderDetailScreen() {
         </Card>
       ) : null}
 
+      {order.coupon_code && total == null && order.status !== 'cancelled' ? (
+        <Card tone="hint" style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+          <Icon name="pricetag" size={18} color={theme.primary} />
+          <ThemedText type="small" themeColor="primaryText" style={{ flex: 1 }}>
+            {t('order.couponPending', { code: order.coupon_code })}
+          </ThemedText>
+        </Card>
+      ) : null}
+
       {total != null ? (
         <Card>
           <SectionTitle icon="receipt" title={t('order.price')} />
           <Row label={t('home.medicines')} value={formatRupees(order.quoted_amount)} />
+          {order.coupon_code && Number(order.discount_amount ?? 0) > 0 ? (
+            <Row label={t('order.discount', { code: order.coupon_code })} value={`− ${formatRupees(order.discount_amount)}`} accent />
+          ) : null}
           {Number(order.delivery_fee ?? 0) > 0 ? <Row label={t('home.delivery')} value={formatRupees(order.delivery_fee)} /> : null}
           <Row label={t('order.total')} value={formatRupees(total)} bold />
           <Row
@@ -251,13 +263,15 @@ export default function OrderDetailScreen() {
   );
 }
 
-function Row({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
+function Row({ label, value, bold, accent }: { label: string; value: string; bold?: boolean; accent?: boolean }) {
   return (
     <View style={styles.row}>
-      <ThemedText type={bold ? 'smallBold' : 'small'} themeColor={bold ? 'text' : 'textSecondary'}>
+      <ThemedText type={bold ? 'smallBold' : 'small'} themeColor={accent ? 'primary' : bold ? 'text' : 'textSecondary'}>
         {label}
       </ThemedText>
-      <ThemedText type={bold ? 'smallBold' : 'small'}>{value}</ThemedText>
+      <ThemedText type={bold || accent ? 'smallBold' : 'small'} themeColor={accent ? 'primary' : undefined}>
+        {value}
+      </ThemedText>
     </View>
   );
 }

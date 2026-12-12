@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import {
@@ -23,7 +23,9 @@ import {
   Icon,
   SectionTitle,
 } from '@/components/ui';
+import { CouponBox } from '@/components/coupon-box';
 import { LiveOrderCard } from '@/components/live-order-card';
+import { OfferCard } from '@/components/offer-card';
 import { useT } from '@/lib/i18n';
 import { BRAND } from '@/config/brand';
 import { Radius, Spacing, Type } from '@/constants/theme';
@@ -32,6 +34,7 @@ import { useAuth } from '@/lib/auth';
 import { useCart } from '@/lib/cart';
 import { formatRupees } from '@/lib/format';
 import { fetchMedicine, medicinePrice } from '@/lib/medicines';
+import { couponErrorFromMessage, couponProblemText, useOffers } from '@/lib/offers';
 import { useMyOrders } from '@/lib/orders';
 import { daysLeft, needsRefill, useReminders } from '@/lib/reminders';
 import { formatDate, useHealthRecords } from '@/lib/records';
@@ -51,6 +54,8 @@ export default function NewOrderScreen() {
   const { records: savedRx } = useHealthRecords('prescription');
   const { orders, reload: reloadOrders } = useMyOrders();
   const { reminders } = useReminders();
+  const { offers, reload: reloadOffers } = useOffers();
+  const cartItems = cart.lines.map((l) => ({ medicine_id: l.medicine?.id ?? null, name: l.name, qty: l.qty }));
   const live = orders.find((o) => o.status !== 'completed' && o.status !== 'cancelled');
   const lowStock = reminders
     .filter((r) => r.active && daysLeft(r) != null && (needsRefill(r) || (daysLeft(r) ?? 99) <= 14))
@@ -123,10 +128,18 @@ export default function NewOrderScreen() {
           p_payment_method: payment,
           p_delivery_address: fulfilment === 'delivery' ? address : null,
           p_customer_note: note,
-          p_items: cart.lines.map((l) => ({ medicine_id: l.medicine?.id ?? null, name: l.name, qty: l.qty })),
+          p_items: cartItems,
+          p_coupon_code: cart.coupon,
         })
         .single();
-      if (err) throw new Error(err.message);
+      if (err) {
+        const reason = couponErrorFromMessage(err.message);
+        if (reason) {
+          if (reason !== 'min_order') cart.setCoupon(null);
+          throw new Error(couponProblemText(reason));
+        }
+        throw new Error(err.message);
+      }
       const order = data as AppOrder;
       setPhotos([]);
       cart.clear();
@@ -143,7 +156,12 @@ export default function NewOrderScreen() {
   const closed = settings && !settings.ordering_open;
 
   return (
-    <Screen onRefresh={reloadOrders} refreshing={false}>
+    <Screen
+      onRefresh={() => {
+        reloadOrders();
+        reloadOffers();
+      }}
+      refreshing={false}>
       <View style={styles.header}>
         <ThemedText style={styles.wordmark}>
           {BRAND.displayName.toLowerCase()}
@@ -178,6 +196,31 @@ export default function NewOrderScreen() {
           <Tile icon="search" title={t('home.findMedicine')} onPress={() => router.navigate('/medicines')} />
         </Appear>
       </View>
+
+      {offers.length > 0 ? (
+        <View style={{ gap: Spacing.two }}>
+          <View style={styles.spread}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Icon name="pricetags" size={20} color={theme.primary} />
+              <ThemedText type="subtitle">{t('offers.title')}</ThemedText>
+            </View>
+            <Pressable accessibilityRole="link" onPress={() => router.push('/offers')}>
+              <ThemedText type="linkPrimary">{t('offers.seeAll')}</ThemedText>
+            </Pressable>
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 12, paddingRight: Spacing.three }}
+            style={{ marginRight: -Spacing.four }}>
+            {offers.slice(0, 6).map((o, i) => (
+              <Appear key={o.id} index={i}>
+                <OfferCard offer={o} compact />
+              </Appear>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
 
       {lowStock.length > 0 ? (
         <View style={{ gap: Spacing.two }}>
@@ -358,6 +401,8 @@ export default function NewOrderScreen() {
           </ThemedText>
         )}
       </Card>
+
+      <CouponBox items={cartItems} />
 
       <Card>
         <SectionTitle icon="wallet" title={t('home.payment')} />

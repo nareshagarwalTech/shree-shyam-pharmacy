@@ -583,6 +583,11 @@ export interface AppOrder {
   staff_note: string | null;
   upi_ref: string | null;
   cancel_reason: string | null;
+  /** Coupon used at checkout (migration 030). */
+  offer_id: string | null;
+  coupon_code: string | null;
+  /** Discount line, set when the pharmacist prices the order. */
+  discount_amount: number;
   created_at: string;
   updated_at: string;
 }
@@ -600,6 +605,40 @@ export interface AppOrderItem {
 /** Shape returned by GET /api/online-orders. */
 export interface AppOrderWithFiles extends AppOrder {
   prescription_urls: string[];
+  offer: Pick<AppOffer, 'title' | 'discount_type' | 'discount_value' | 'max_discount' | 'min_order'> | null;
+}
+
+export type AppDiscountType = 'percent' | 'flat';
+
+/** Manager-created offer / coupon (migration 030). */
+export interface AppOffer {
+  id: string;
+  title: string;
+  message: string | null;
+  image_url: string | null;
+  /** Upper-case letters and digits; null for an offer with no code. */
+  code: string | null;
+  discount_type: AppDiscountType;
+  discount_value: number;
+  max_discount: number | null;
+  min_order: number;
+  valid_from: string;
+  valid_to: string | null;
+  per_customer_limit: number;
+  total_limit: number | null;
+  first_order_only: boolean;
+  /** NULL = all app customers; otherwise a customer group. */
+  audience_group_id: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Shape returned by GET /api/offers. */
+export interface AppOfferWithStats extends AppOffer {
+  uses: number;
+  customers: number;
+  discount_given: number;
 }
 
 export interface AppSettings {
@@ -611,5 +650,7 @@ export interface AppSettings {
   store_phone: string | null;
   store_hours: string | null;
   ordering_open: boolean;
+  /** Store-wide cap on any coupon, % of the order (migration 030). */
+  max_discount_percent: number;
   updated_at: string;
 }

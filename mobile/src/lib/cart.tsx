@@ -19,6 +19,9 @@ interface CartState {
   toggleRecord: (record: HealthRecord) => void;
   clear: () => void;
   needsPrescription: boolean;
+  /** Coupon code to send with the next order (checked again when placing). */
+  coupon: string | null;
+  setCoupon: (code: string | null) => void;
 }
 
 const CartContext = createContext<CartState | null>(null);
@@ -27,6 +30,7 @@ const CartContext = createContext<CartState | null>(null);
 export function CartProvider({ children }: { children: ReactNode }) {
   const [lines, setLines] = useState<CartLine[]>([]);
   const [records, setRecords] = useState<HealthRecord[]>([]);
+  const [coupon, setCoupon] = useState<string | null>(null);
 
   const add = useCallback((medicine: Medicine | null, name?: string, qty = 1) => {
     const key = medicine?.id ?? `name:${(name ?? '').trim().toLowerCase()}`;
@@ -52,10 +56,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
       clear: () => {
         setLines([]);
         setRecords([]);
+        setCoupon(null);
       },
       needsPrescription: lines.some((l) => l.medicine?.rx_required),
+      coupon,
+      setCoupon: (code) => setCoupon(code ? code.trim().toUpperCase() : null),
     }),
-    [lines, records, add],
+    [lines, records, add, coupon],
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

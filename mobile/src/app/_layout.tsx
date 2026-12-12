@@ -111,6 +111,7 @@ function RootNavigator() {
         <Stack.Screen name="medicine/[id]" options={{ headerShown: true, title: t('hdr.medicine'), headerBackTitle: t('hdr.back') }} />
         <Stack.Screen name="record/new" options={{ headerShown: true, title: t('hdr.addToLocker'), presentation: 'modal' }} />
         <Stack.Screen name="record/[id]" options={{ headerShown: true, title: t('hdr.savedRecord'), headerBackTitle: t('hdr.back') }} />
+        <Stack.Screen name="offers" options={{ headerShown: true, title: t('hdr.offers'), headerBackTitle: t('hdr.back') }} />
         <Stack.Screen name="reminder/[id]" options={{ headerShown: true, title: t('hdr.reminder'), presentation: 'modal' }} />
       </Stack.Protected>
     </Stack>
