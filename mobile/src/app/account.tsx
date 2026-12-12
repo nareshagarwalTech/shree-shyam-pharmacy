@@ -12,14 +12,14 @@ import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { useI18n, useT } from '@/lib/i18n';
 import { registerForPush, setNotificationPrefs } from '@/lib/push';
-import { syncReminderNotifications } from '@/lib/notifications';
+import { syncWithLogs } from '@/lib/reminders';
 import { supabase, type Reminder } from '@/lib/supabase';
 import { openWhatsApp } from '@/lib/whatsapp';
 
 /** Reminder text is written when it is scheduled, so reschedule after a language change. */
 async function rescheduleInNewLanguage() {
   const { data } = await supabase.from('app_reminders').select('*');
-  await syncReminderNotifications((data as Reminder[] | null) ?? []);
+  await syncWithLogs((data as Reminder[] | null) ?? []);
 }
 
 export default function AccountScreen() {
@@ -49,6 +49,10 @@ export default function AccountScreen() {
 
       <Appear index={1}>
         <NotificationPrefs />
+      </Appear>
+
+      <Appear index={1}>
+        <Button title={t('fam.manage')} icon="people-outline" variant="secondary" onPress={() => router.push('/family')} />
       </Appear>
 
       <Appear index={1}>

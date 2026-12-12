@@ -35,9 +35,15 @@ export function needsRefill(r: Reminder, now = new Date()): boolean {
   return r.active && d != null && d <= r.refill_alert_days;
 }
 
-export function takesOn(r: Reminder, date: Date): boolean {
+/** YYYY-MM-DD in the phone's time zone. */
+export function localIsoDate(date: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}`;
+}
+
+export function takesOn(r: Pick<Reminder, 'active' | 'start_date' | 'end_date' | 'weekdays'>, date: Date): boolean {
   if (!r.active) return false;
-  const iso = date.toISOString().slice(0, 10);
+  const iso = localIsoDate(date);
   if (iso < r.start_date) return false;
   if (r.end_date && iso > r.end_date) return false;
   return !r.weekdays?.length || r.weekdays.includes(date.getDay() + 1);
@@ -67,6 +73,18 @@ export function weekdayLabel(day: number): string {
   return translate(`wd.${day - 1}` as TKey);
 }
 
+/** Reschedules notifications, skipping nudges for doses already logged. */
+export async function syncWithLogs(rows: Reminder[]): Promise<void> {
+  const since = new Date(Date.now() - 2 * DAY_MS).toISOString();
+  const { data } = await supabase.from('app_dose_logs').select('reminder_id, scheduled_for').gte('scheduled_for', since);
+  const logged = new Set(
+    ((data as { reminder_id: string; scheduled_for: string }[] | null) ?? []).map(
+      (l) => `${l.reminder_id}@${new Date(l.scheduled_for).toISOString()}`,
+    ),
+  );
+  await syncReminderNotifications(rows, logged);
+}
+
 export function useReminders() {
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -79,7 +97,7 @@ export function useReminders() {
     setError(err?.message ?? null);
     setReminders(rows);
     setLoading(false);
-    if (!err) syncReminderNotifications(rows).catch(() => {});
+    if (!err) syncWithLogs(rows).catch(() => {});
   }, []);
 
   useFocusEffect(

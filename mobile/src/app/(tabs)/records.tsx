@@ -1,28 +1,33 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+
+import { MemberPicker } from '@/components/member-picker';
 
 import { ThemedText } from '@/components/themed-text';
-import { Appear, Badge, Button, Card, Chip, EmptyState, ErrorText, Heading, Icon, IconButton, PressScale, Screen, type IconName } from '@/components/ui';
+import { Appear, Badge, Button, Card, Chip, EmptyState, ErrorText, Field, Heading, Icon, IconButton, PressScale, Screen, type IconName } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { formatDate, recordKindLabel, useHealthRecords } from '@/lib/records';
+import { useFamily, whoLabel } from '@/lib/family';
+import { formatDate, KIND_ICON, matchesRecord, recordKindLabel, useHealthRecords } from '@/lib/records';
 import { type TKey } from '@/lib/i18n';
-import type { RecordKind } from '@/lib/supabase';
+import { RECORD_KINDS, type RecordKind } from '@/lib/supabase';
 import { useT } from '@/lib/i18n';
 
 const FILTERS: { value: RecordKind | 'all'; label: TKey; icon: IconName }[] = [
   { value: 'all', label: 'locker.all', icon: 'apps-outline' },
-  { value: 'prescription', label: 'locker.prescriptions', icon: 'document-text-outline' },
-  { value: 'lab_report', label: 'locker.labReports', icon: 'flask-outline' },
-  { value: 'other', label: 'kind.other', icon: 'folder-outline' },
+  ...RECORD_KINDS.map((k) => ({ value: k, label: `kind.${k}` as TKey, icon: `${KIND_ICON[k]}-outline` as IconName })),
 ];
 
 export default function RecordsScreen() {
   const theme = useTheme();
   const t = useT();
   const [filter, setFilter] = useState<RecordKind | 'all'>('all');
-  const { records, loading, error, reload } = useHealthRecords(filter === 'all' ? undefined : filter);
+  const { records: all, loading, error, reload } = useHealthRecords(filter === 'all' ? undefined : filter);
+  const { members } = useFamily();
+  const [who, setWho] = useState<string | null | 'all'>('all');
+  const [query, setQuery] = useState('');
+  const records = all.filter((r) => (who === 'all' || r.member_id === who) && matchesRecord(r, query));
 
   return (
     <Screen onRefresh={reload} refreshing={loading && records.length > 0}>
@@ -40,15 +45,29 @@ export default function RecordsScreen() {
         {t('locker.intro')}
       </ThemedText>
 
-      <View style={styles.chips}>
+      <Field
+        label={t('locker.search')}
+        placeholder={t('locker.searchPh')}
+        value={query}
+        onChangeText={setQuery}
+        autoCorrect={false}
+      />
+      <MemberPicker members={members} value={who} onChange={setWho} all />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: Spacing.two }}>
         {FILTERS.map((f) => (
           <Chip key={f.value} label={t(f.label)} icon={f.icon} selected={filter === f.value} onPress={() => setFilter(f.value)} />
         ))}
-      </View>
+      </ScrollView>
 
       <ErrorText>{error}</ErrorText>
 
-      {!loading && records.length === 0 ? (
+      {!loading && all.length > 0 && records.length === 0 ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {t('locker.noMatch')}
+        </ThemedText>
+      ) : null}
+
+      {!loading && all.length === 0 ? (
         <EmptyState
           icon="folder-open"
           title={t('locker.empty')}
@@ -65,11 +84,7 @@ export default function RecordsScreen() {
           onPress={() => router.push({ pathname: '/record/[id]', params: { id: r.id } })}>
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
             <View style={[styles.icon, { backgroundColor: r.kind === 'prescription' ? theme.primary : theme.inverse }]}>
-              <Icon
-                name={r.kind === 'prescription' ? 'document-text' : r.kind === 'lab_report' ? 'flask' : 'folder'}
-                size={22}
-                color={theme.onPrimary}
-              />
+              <Icon name={KIND_ICON[r.kind]} size={22} color={theme.onPrimary} />
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <ThemedText type="smallBold" style={{ fontSize: 16 }} numberOfLines={1}>
@@ -80,6 +95,7 @@ export default function RecordsScreen() {
               </ThemedText>
               <View style={{ flexDirection: 'row', gap: Spacing.two }}>
                 <Badge label={recordKindLabel(r.kind)} tone="muted" />
+                {members.length > 0 ? <Badge label={whoLabel(r.member_id, members)} tone="ok" /> : null}
                 <Badge label={t('files', { count: r.file_paths.length })} tone="muted" />
               </View>
             </View>

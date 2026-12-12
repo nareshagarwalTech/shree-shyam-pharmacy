@@ -11,6 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useCart } from '@/lib/cart';
 import { isPdf, signedPrescriptionUrls } from '@/lib/prescriptions';
 import { canShareFiles, shareRecordFile } from '@/lib/share';
+import { useFamily, whoLabel } from '@/lib/family';
 import { formatDate, recordKindLabel } from '@/lib/records';
 import { PRESCRIPTION_BUCKET, supabase, type HealthRecord } from '@/lib/supabase';
 import { useT } from '@/lib/i18n';
@@ -26,6 +27,7 @@ export default function RecordDetailScreen() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { members } = useFamily();
   const [sharing, setSharing] = useState<string | null>(null);
 
   useEffect(() => {
@@ -79,7 +81,10 @@ export default function RecordDetailScreen() {
   return (
     <Screen tabs={false}>
       <View style={{ gap: Spacing.one }}>
-        <Badge label={recordKindLabel(record.kind)} tone="muted" />
+        <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+          <Badge label={recordKindLabel(record.kind)} tone="muted" />
+          {members.length > 0 ? <Badge label={whoLabel(record.member_id, members)} tone="ok" /> : null}
+        </View>
         <ThemedText type="title">{record.title}</ThemedText>
         <ThemedText themeColor="textSecondary">
           {[record.provider, formatDate(record.record_date)].filter(Boolean).join(' · ')}

@@ -24,7 +24,8 @@ import { CartProvider, useCart } from '@/lib/cart';
 import { I18nProvider, scriptFont, useI18n } from '@/lib/i18n';
 import { LanguagePicker } from '@/components/language-picker';
 import { fetchMedicine } from '@/lib/medicines';
-import { addRefillTapListener } from '@/lib/notifications';
+import { logDose } from '@/lib/doses';
+import { addDoseActionListener, addRefillTapListener } from '@/lib/notifications';
 import { addPushTapListener, registerForPush } from '@/lib/push';
 
 SplashScreen.preventAutoHideAsync();
@@ -85,6 +86,16 @@ function RootNavigator() {
     if (signedIn) registerForPush(lang);
   }, [signedIn, lang]);
 
+  // Taken / Skip on a dose notification logs it; tapping the notification opens Refills.
+  useEffect(() => {
+    if (!signedIn) return;
+    const sub = addDoseActionListener((reminderId, doseAt, action) => {
+      if (action === 'open') router.navigate('/reminders');
+      else logDose(reminderId, doseAt, action).catch(() => {});
+    });
+    return () => sub.remove();
+  }, [signedIn]);
+
   useEffect(() => {
     const sub = addPushTapListener((data) => {
       if (data.kind === 'order') router.push({ pathname: '/order/[id]', params: { id: data.orderId } });
@@ -129,6 +140,7 @@ function RootNavigator() {
         <Stack.Screen name="record/[id]" options={{ headerShown: true, title: t('hdr.savedRecord'), headerBackTitle: t('hdr.back') }} />
         <Stack.Screen name="share/new" options={{ headerShown: true, title: t('hdr.shareNew'), presentation: 'modal' }} />
         <Stack.Screen name="share/index" options={{ headerShown: true, title: t('hdr.shareLinks'), headerBackTitle: t('hdr.back') }} />
+        <Stack.Screen name="family" options={{ headerShown: true, title: t('fam.title'), headerBackTitle: t('hdr.back') }} />
         <Stack.Screen name="offers" options={{ headerShown: true, title: t('hdr.offers'), headerBackTitle: t('hdr.back') }} />
         <Stack.Screen name="reminder/[id]" options={{ headerShown: true, title: t('hdr.reminder'), presentation: 'modal' }} />
       </Stack.Protected>

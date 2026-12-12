@@ -8,7 +8,10 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useMedicineSearch } from '@/lib/medicines';
 import { ensureNotificationPermission } from '@/lib/notifications';
-import { formatTime, weekdayLabel } from '@/lib/reminders';
+import { formatTime, localIsoDate, weekdayLabel } from '@/lib/reminders';
+import { formatDate } from '@/lib/records';
+import { useFamily } from '@/lib/family';
+import { MemberPicker } from '@/components/member-picker';
 import { type TKey } from '@/lib/i18n';
 import { supabase, type Medicine, type Reminder } from '@/lib/supabase';
 import { useT } from '@/lib/i18n';
@@ -19,6 +22,14 @@ const PRESETS: { label: TKey; time: string; icon: IconName }[] = [
   { label: 'rem.evening', time: '19:00', icon: 'cloudy-night-outline' },
   { label: 'rem.night', time: '21:30', icon: 'moon-outline' },
 ];
+
+const COURSES: (number | null)[] = [null, 3, 5, 7, 10, 14, 30];
+
+function addDays(iso: string, n: number): string {
+  const d = new Date(`${iso}T00:00:00`);
+  d.setDate(d.getDate() + n);
+  return localIsoDate(d);
+}
 
 function validTime(s: string): string | null {
   const m = s.trim().match(/^(\d{1,2})[:.](\d{2})$/);
@@ -43,6 +54,11 @@ export default function ReminderEditScreen() {
   const [weekdays, setWeekdays] = useState<number[]>([]);
   const [unitsLeft, setUnitsLeft] = useState('');
   const [perDose, setPerDose] = useState('1');
+  const [startDate, setStartDate] = useState(() => localIsoDate(new Date()));
+  // Course length in days from the start date; null = ongoing.
+  const [courseDays, setCourseDays] = useState<number | null>(null);
+  const [memberId, setMemberId] = useState<string | null>(null);
+  const { members } = useFamily();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showSuggest, setShowSuggest] = useState(false);
@@ -65,6 +81,13 @@ export default function ReminderEditScreen() {
           setWeekdays(r.weekdays ?? []);
           setUnitsLeft(r.units_left != null ? String(r.units_left) : '');
           setPerDose(String(r.units_per_dose));
+          setStartDate(r.start_date);
+          setMemberId(r.member_id);
+          setCourseDays(
+            r.end_date
+              ? Math.round((new Date(`${r.end_date}T00:00:00`).getTime() - new Date(`${r.start_date}T00:00:00`).getTime()) / 86_400_000) + 1
+              : null,
+          );
         }
         setLoading(false);
       });
@@ -98,6 +121,9 @@ export default function ReminderEditScreen() {
       units_left: left,
       units_per_dose: per,
       active: true,
+      member_id: memberId,
+      start_date: startDate,
+      end_date: courseDays ? addDays(startDate, courseDays - 1) : null,
     };
     const { error: err } = isNew
       ? await supabase.from('app_reminders').insert(row)
@@ -149,6 +175,14 @@ export default function ReminderEditScreen() {
           </View>
         ) : null}
         <Field label={t('rem.how')} placeholder={t('rem.howPh')} value={dose} onChangeText={setDose} />
+        {members.length > 0 ? (
+          <>
+            <ThemedText type="small" themeColor="textSecondary">
+              {t('fam.forWhom')}
+            </ThemedText>
+            <MemberPicker members={members} value={memberId} onChange={(v) => setMemberId(v === 'all' ? null : v)} />
+          </>
+        ) : null}
       </Card>
 
       <Card>
@@ -196,6 +230,26 @@ export default function ReminderEditScreen() {
             />
           ))}
         </View>
+      </Card>
+
+      <Card>
+        <SectionTitle icon="hourglass" title={t('rem.course')} />
+        <View style={styles.chips}>
+          {COURSES.map((d) => (
+            <Chip
+              key={String(d)}
+              label={d == null ? t('rem.ongoing') : t('days', { count: d })}
+              selected={courseDays === d}
+              onPress={() => setCourseDays(d)}
+            />
+          ))}
+          {courseDays != null && !COURSES.includes(courseDays) ? <Chip label={t('days', { count: courseDays })} selected /> : null}
+        </View>
+        {courseDays ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            {t('rem.courseEnds', { date: formatDate(addDays(startDate, courseDays - 1)) })}
+          </ThemedText>
+        ) : null}
       </Card>
 
       <Card>

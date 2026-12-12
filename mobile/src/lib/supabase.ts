@@ -125,7 +125,19 @@ export interface OrderItem {
   unit_price?: number | null;
 }
 
-export type RecordKind = 'prescription' | 'lab_report' | 'other';
+export type RecordKind =
+  | 'prescription'
+  | 'lab_report'
+  | 'scan'
+  | 'discharge'
+  | 'bill'
+  | 'vaccination'
+  | 'insurance'
+  | 'other';
+
+export const RECORD_KINDS: RecordKind[] = [
+  'prescription', 'lab_report', 'scan', 'discharge', 'bill', 'vaccination', 'insurance', 'other',
+];
 
 export interface HealthRecord {
   id: string;
@@ -136,6 +148,8 @@ export interface HealthRecord {
   record_date: string | null;
   file_paths: string[];
   note: string | null;
+  /** Family member this belongs to; null = the account holder (migration 033). */
+  member_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -154,6 +168,7 @@ export interface Reminder {
   units_per_dose: number;
   refill_alert_days: number;
   active: boolean;
+  member_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -219,4 +234,27 @@ export interface ShareLink {
   last_opened_at: string | null;
   created_at: string;
   record_titles: string[];
+}
+
+// Migration 033 ---------------------------------------------------------------
+
+export type Relation =
+  | 'spouse' | 'father' | 'mother' | 'son' | 'daughter'
+  | 'brother' | 'sister' | 'grandparent' | 'grandchild' | 'other';
+
+export interface FamilyMember {
+  id: string;
+  user_id: string;
+  name: string;
+  relation: Relation | null;
+  birth_year: number | null;
+  created_at: string;
+}
+
+export interface DoseLog {
+  id: string;
+  reminder_id: string;
+  scheduled_for: string;
+  status: 'taken' | 'skipped';
+  logged_at: string;
 }

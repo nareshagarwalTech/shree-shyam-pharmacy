@@ -6,13 +6,15 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, ErrorText, Field, Icon, MainAction, Screen, SectionTitle, Segmented } from '@/components/ui';
+import { MemberPicker } from '@/components/member-picker';
+import { Button, Card, Chip, ErrorText, Field, Icon, MainAction, Screen, SectionTitle, type IconName } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { uploadPrescriptions, type PickedImage } from '@/lib/prescriptions';
-import { parseDateInput } from '@/lib/records';
-import { supabase, type RecordKind } from '@/lib/supabase';
+import { useFamily } from '@/lib/family';
+import { KIND_ICON, parseDateInput, recordKindLabel } from '@/lib/records';
+import { RECORD_KINDS, supabase, type RecordKind } from '@/lib/supabase';
 import { useT } from '@/lib/i18n';
 
 const MAX_FILES = 6;
@@ -22,6 +24,8 @@ export default function NewRecordScreen() {
   const t = useT();
   const { session } = useAuth();
   const [kind, setKind] = useState<RecordKind>('prescription');
+  const { members } = useFamily();
+  const [memberId, setMemberId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [provider, setProvider] = useState('');
   const [date, setDate] = useState('');
@@ -82,6 +86,7 @@ export default function NewRecordScreen() {
         record_date: isoDate,
         note: note.trim() || null,
         file_paths: paths,
+        member_id: memberId,
       });
       if (err) throw new Error(err.message);
       router.back();
@@ -94,15 +99,28 @@ export default function NewRecordScreen() {
 
   return (
     <Screen tabs={false}>
-      <Segmented
-        options={[
-          { value: 'prescription', label: t('kind.prescription'), icon: 'document-text-outline' },
-          { value: 'lab_report', label: t('kind.lab_report'), icon: 'flask-outline' },
-          { value: 'other', label: t('kind.other'), icon: 'folder-outline' },
-        ]}
-        value={kind}
-        onChange={setKind}
-      />
+      <Card>
+        <SectionTitle icon="pricetag" title={t('rec.type')} />
+        <View style={styles.thumbs}>
+          {RECORD_KINDS.map((k) => (
+            <Chip
+              key={k}
+              label={recordKindLabel(k)}
+              icon={`${KIND_ICON[k]}-outline` as IconName}
+              selected={kind === k}
+              onPress={() => setKind(k)}
+            />
+          ))}
+        </View>
+        {members.length > 0 ? (
+          <>
+            <ThemedText type="small" themeColor="textSecondary">
+              {t('fam.whose')}
+            </ThemedText>
+            <MemberPicker members={members} value={memberId} onChange={(v) => setMemberId(v === 'all' ? null : v)} />
+          </>
+        ) : null}
+      </Card>
       <Card>
         <SectionTitle icon="attach" title={t('rec.files')} />
         <View style={styles.thumbs}>
@@ -138,12 +156,12 @@ export default function NewRecordScreen() {
       <Card>
         <Field
           label={t('rec.name')}
-          placeholder={t(kind === 'lab_report' ? 'rec.namePhLab' : 'rec.namePhRx')}
+          placeholder={t(kind === 'lab_report' || kind === 'scan' ? 'rec.namePhLab' : 'rec.namePhRx')}
           value={title}
           onChangeText={setTitle}
         />
         <Field
-          label={t(kind === 'lab_report' ? 'rec.lab' : 'rec.doctor')}
+          label={t(kind === 'lab_report' || kind === 'scan' ? 'rec.lab' : 'rec.doctor')}
           placeholder={t('optional')}
           value={provider}
           onChangeText={setProvider}

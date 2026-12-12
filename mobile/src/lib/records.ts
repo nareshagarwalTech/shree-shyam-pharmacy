@@ -1,11 +1,30 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 
+import type { IconName } from '@/components/ui';
 import { currentLocale, translate } from '@/lib/i18n';
 import { supabase, type HealthRecord, type RecordKind } from '@/lib/supabase';
 
 export function recordKindLabel(kind: RecordKind): string {
   return translate(`kind.${kind}`);
+}
+
+export const KIND_ICON: Record<RecordKind, IconName> = {
+  prescription: 'document-text',
+  lab_report: 'flask',
+  scan: 'scan',
+  discharge: 'bed',
+  bill: 'receipt',
+  vaccination: 'bandage',
+  insurance: 'shield-checkmark',
+  other: 'folder',
+};
+
+/** Matches title, doctor / lab and note, case-insensitively. */
+export function matchesRecord(r: { title: string; provider: string | null; note: string | null }, q: string): boolean {
+  const s = q.trim().toLowerCase();
+  if (!s) return true;
+  return [r.title, r.provider, r.note].some((x) => x?.toLowerCase().includes(s));
 }
 
 export function useHealthRecords(kind?: RecordKind) {

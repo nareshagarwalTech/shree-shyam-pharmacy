@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Platform, StyleSheet, Switch, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Switch, View } from 'react-native';
 import { useEffect, useState } from 'react';
 
 import { ThemedText } from '@/components/themed-text';
@@ -9,7 +9,10 @@ import { useTheme } from '@/hooks/use-theme';
 import { useCart } from '@/lib/cart';
 import { fetchMedicine } from '@/lib/medicines';
 import { ensureNotificationPermission } from '@/lib/notifications';
-import { daysLeft, dosesFor, formatTime, needsRefill, useReminders, weekdayLabel } from '@/lib/reminders';
+import { daysLeft, dosesFor, formatTime, localIsoDate, needsRefill, useReminders, weekdayLabel } from '@/lib/reminders';
+import { adherence, doseKey, doseMoment, logDose, useDoseLogs, type Adherence, type DoseStatus } from '@/lib/doses';
+import { useFamily, whoLabel } from '@/lib/family';
+import { formatDate } from '@/lib/records';
 import { supabase, type Reminder } from '@/lib/supabase';
 import { useT } from '@/lib/i18n';
 
@@ -26,6 +29,27 @@ export default function RemindersScreen() {
   const t = useT();
   const { reminders, loading, error, reload } = useReminders();
   const { add } = useCart();
+  const { logs, setLogs } = useDoseLogs(7);
+  const { members } = useFamily();
+  const [logError, setLogError] = useState<string | null>(null);
+
+  async function mark(r: Reminder, time: string, status: DoseStatus) {
+    const at = doseMoment(new Date(), time);
+    const key = doseKey(r.id, at);
+    setLogError(null);
+    setLogs((prev) => new Map(prev).set(key, status));
+    try {
+      await logDose(r.id, at, status);
+      reload();
+    } catch (e) {
+      setLogs((prev) => {
+        const next = new Map(prev);
+        next.delete(key);
+        return next;
+      });
+      setLogError(e instanceof Error ? e.message : t('somethingWrong'));
+    }
+  }
   const [notifOk, setNotifOk] = useState<boolean | null>(null);
   const now = new Date();
   const doses = dosesFor(reminders, now);
@@ -96,6 +120,7 @@ export default function RemindersScreen() {
       ))}
 
       <ErrorText>{error}</ErrorText>
+      <ErrorText>{logError}</ErrorText>
 
       {reminders.length > 0 ? (
         <Card>
@@ -107,6 +132,9 @@ export default function RemindersScreen() {
           ) : (
             doses.map((d) => {
               const past = d.time < nowHHMM;
+              const status = logs.get(doseKey(d.reminder.id, doseMoment(now, d.time)));
+              // Allow logging from an hour before the dose.
+              const dueSoon = doseMoment(now, d.time).getTime() - now.getTime() <= 60 * 60 * 1000;
               return (
                 <View key={`${d.reminder.id}-${d.time}`} style={styles.dose}>
                   <View style={[styles.doseIcon, { backgroundColor: past ? theme.backgroundSelected : theme.primarySoft }]}>
@@ -117,13 +145,24 @@ export default function RemindersScreen() {
                     {formatTime(d.time)}
                   </ThemedText>
                   <View style={{ flex: 1 }}>
-                    <ThemedText style={{ color: past ? theme.textSecondary : theme.text }}>{d.reminder.medicine_name}</ThemedText>
-                    {d.reminder.dose ? (
-                      <ThemedText type="small" themeColor="textSecondary">
-                        {d.reminder.dose}
-                      </ThemedText>
-                    ) : null}
+                    <ThemedText style={{ color: past && !status ? theme.textSecondary : theme.text }}>{d.reminder.medicine_name}</ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                      {[members.length > 0 ? whoLabel(d.reminder.member_id, members) : null, d.reminder.dose].filter(Boolean).join(' · ')}
+                    </ThemedText>
                   </View>
+                  {status ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t('dose.undo')}
+                      onPress={() => mark(d.reminder, d.time, status === 'taken' ? 'skipped' : 'taken')}>
+                      <Badge label={status === 'taken' ? t('dose.tookIt') : t('dose.skipped')} tone={status === 'taken' ? 'ok' : 'muted'} />
+                    </Pressable>
+                  ) : dueSoon ? (
+                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                      <Button title={t('dose.taken')} icon="checkmark" onPress={() => mark(d.reminder, d.time, 'taken')} style={styles.doseBtn} />
+                      <Button title={t('dose.skip')} variant="ghost" onPress={() => mark(d.reminder, d.time, 'skipped')} style={styles.doseBtn} />
+                    </View>
+                  ) : null}
                 </View>
               );
             })
@@ -148,6 +187,8 @@ export default function RemindersScreen() {
 
       {reminders.map((r, i) => {
         const left = daysLeft(r, now);
+        const adh = adherence(r, logs, 7, now);
+        const ended = !!r.end_date && r.end_date < localIsoDate(now);
         return (
           <Appear key={r.id} index={i}>
           <Card>
@@ -160,9 +201,15 @@ export default function RemindersScreen() {
                   {r.times.map(formatTime).join(', ')} ·{' '}
                   {r.weekdays?.length ? r.weekdays.map(weekdayLabel).join(' ') : t('ref.everyDay')}
                 </ThemedText>
-                {left != null ? (
-                  <Badge label={t('ref.aboutLeft', { days: t('days', { count: left }) })} tone={left <= r.refill_alert_days ? 'warn' : 'ok'} />
-                ) : null}
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two }}>
+                  {members.length > 0 ? <Badge label={whoLabel(r.member_id, members)} tone="ok" /> : null}
+                  {left != null ? (
+                    <Badge label={t('ref.aboutLeft', { days: t('days', { count: left }) })} tone={left <= r.refill_alert_days ? 'warn' : 'ok'} />
+                  ) : null}
+                  {r.end_date ? (
+                    <Badge label={ended ? t('rem.courseDone') : t('rem.courseTill', { date: formatDate(r.end_date) })} tone="muted" />
+                  ) : null}
+                </View>
               </View>
               <Switch
                 accessibilityLabel={t('ref.remindersFor', { name: r.medicine_name })}
@@ -172,6 +219,7 @@ export default function RemindersScreen() {
                 thumbColor={r.active ? theme.onPrimary : theme.textSecondary}
               />
             </View>
+            {adh.expected > 0 ? <AdherenceStrip adh={adh} /> : null}
             <View style={{ flexDirection: 'row', gap: Spacing.two }}>
               <Button
                 title={t('edit')}
@@ -196,7 +244,37 @@ export default function RemindersScreen() {
   );
 }
 
+function AdherenceStrip({ adh }: { adh: Adherence }) {
+  const theme = useTheme();
+  const t = useT();
+  const color = {
+    taken: theme.primary,
+    partial: theme.primaryBorder,
+    skipped: theme.borderStrong,
+    missed: theme.warning,
+    none: 'transparent',
+    later: theme.backgroundSelected,
+  } as const;
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={{ flexDirection: 'row', gap: 4 }}>
+        {adh.daily.map((d, i) => (
+          <View
+            key={i}
+            style={[styles.adhDot, { backgroundColor: color[d], borderColor: d === 'none' ? theme.border : color[d] }]}
+          />
+        ))}
+      </View>
+      <ThemedText type="small" themeColor="textSecondary">
+        {t('dose.week', { taken: adh.taken, expected: adh.expected })}
+      </ThemedText>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  doseBtn: { minHeight: 34, paddingHorizontal: 10 },
+  adhDot: { flex: 1, height: 8, borderRadius: 4, borderWidth: 1 },
   dose: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two + 2, paddingVertical: 6 },
   doseIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   warnIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
