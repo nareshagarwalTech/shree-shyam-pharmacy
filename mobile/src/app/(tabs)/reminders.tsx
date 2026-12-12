@@ -145,10 +145,16 @@ export default function RemindersScreen() {
                     {formatTime(d.time)}
                   </ThemedText>
                   <View style={{ flex: 1 }}>
-                    <ThemedText style={{ color: past && !status ? theme.textSecondary : theme.text }}>{d.reminder.medicine_name}</ThemedText>
+                    <ThemedText numberOfLines={1} style={{ color: past && !status ? theme.textSecondary : theme.text }}>{d.reminder.medicine_name}</ThemedText>
                     <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
                       {[members.length > 0 ? whoLabel(d.reminder.member_id, members) : null, d.reminder.dose].filter(Boolean).join(' · ')}
                     </ThemedText>
+                    {!status && dueSoon ? (
+                      <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
+                        <Button title={t('dose.taken')} icon="checkmark" onPress={() => mark(d.reminder, d.time, 'taken')} style={styles.doseBtn} />
+                        <Button title={t('dose.skip')} variant="ghost" onPress={() => mark(d.reminder, d.time, 'skipped')} style={styles.doseBtn} />
+                      </View>
+                    ) : null}
                   </View>
                   {status ? (
                     <Pressable
@@ -157,11 +163,6 @@ export default function RemindersScreen() {
                       onPress={() => mark(d.reminder, d.time, status === 'taken' ? 'skipped' : 'taken')}>
                       <Badge label={status === 'taken' ? t('dose.tookIt') : t('dose.skipped')} tone={status === 'taken' ? 'ok' : 'muted'} />
                     </Pressable>
-                  ) : dueSoon ? (
-                    <View style={{ flexDirection: 'row', gap: 6 }}>
-                      <Button title={t('dose.taken')} icon="checkmark" onPress={() => mark(d.reminder, d.time, 'taken')} style={styles.doseBtn} />
-                      <Button title={t('dose.skip')} variant="ghost" onPress={() => mark(d.reminder, d.time, 'skipped')} style={styles.doseBtn} />
-                    </View>
                   ) : null}
                 </View>
               );
