@@ -630,6 +630,10 @@ export interface AppOffer {
   /** NULL = all app customers; otherwise a customer group. */
   audience_group_id: string | null;
   is_active: boolean;
+  /** Push to opted-in customers when it goes live (migration 031). */
+  push_enabled: boolean;
+  pushed_at: string | null;
+  pushed_count: number | null;
   created_at: string;
   updated_at: string;
 }

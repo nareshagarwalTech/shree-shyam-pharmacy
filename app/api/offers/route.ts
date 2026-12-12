@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import { COUPON_CODE_RE } from '@/lib/offers';
+import { pushOffer } from '@/lib/push';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { staffTierFromRequest } from '@/lib/staff-token';
 import type { AppOffer } from '@/lib/supabase';
@@ -12,6 +13,10 @@ import type { AppOffer } from '@/lib/supabase';
  * POST  /api/offers  {...offer}   -> { offer }
  * PATCH /api/offers  { id, ...changes }  -> { offer }
  * PATCH /api/offers  { settings: { max_discount_percent } } -> { settings }
+ *
+ * With push_enabled, the offer is pushed to opted-in customers when it goes
+ * live: straight away if it is live on save, otherwise by the cron route
+ * /api/cron/offer-pushes. An offer is pushed once.
  *
  * Requires the manager-tier Bearer token from /api/login. Staff tier is
  * refused: only the manager login creates or sends offers.
@@ -93,7 +98,25 @@ function offerFields(body: Record<string, unknown>, creating: boolean): Partial<
     out.audience_group_id = g;
   }
   if (has('is_active')) out.is_active = body.is_active !== false;
+  if (has('push_enabled')) out.push_enabled = body.push_enabled === true;
   return out;
+}
+
+/** Pushes a live, not-yet-pushed offer now. Returns the number sent, or null if not due. */
+async function pushIfDue(db: ReturnType<typeof getSupabaseAdmin>, o: AppOffer): Promise<number | null> {
+  const now = Date.now();
+  const live = o.is_active && new Date(o.valid_from).getTime() <= now && (!o.valid_to || new Date(o.valid_to).getTime() > now);
+  if (!o.push_enabled || o.pushed_at || !live) return null;
+  // Claim it first so a cron run at the same moment can't send it twice.
+  const { data: claimed } = await db.from('app_offers').update({ pushed_at: new Date().toISOString() })
+    .eq('id', o.id).is('pushed_at', null).select('id');
+  if (!claimed?.length) return null;
+  try {
+    return await pushOffer(db, o);
+  } catch (e) {
+    console.error('Offer push failed', e);
+    return 0;
+  }
 }
 
 function dbError(message: string) {
@@ -139,9 +162,11 @@ export async function POST(req: Request) {
   if (!body) return bad('Bad request');
   try {
     const fields = offerFields(body, true);
-    const { data, error } = await getSupabaseAdmin().from('app_offers').insert(fields).select().single();
+    const db = getSupabaseAdmin();
+    const { data, error } = await db.from('app_offers').insert(fields).select().single();
     if (error) return dbError(error.message);
-    return NextResponse.json({ offer: data });
+    const pushed = await pushIfDue(db, data as AppOffer);
+    return NextResponse.json({ offer: data, pushed });
   } catch (e) {
     if (e instanceof InputError) return bad(e.message);
     throw e;
@@ -168,7 +193,8 @@ export async function PATCH(req: Request) {
     if (Object.keys(fields).length === 0) return bad('Nothing to update');
     const { data, error } = await db.from('app_offers').update(fields).eq('id', body.id).select().single();
     if (error) return dbError(error.message);
-    return NextResponse.json({ offer: data });
+    const pushed = await pushIfDue(db, data as AppOffer);
+    return NextResponse.json({ offer: data, pushed });
   } catch (e) {
     if (e instanceof InputError) return bad(e.message);
     throw e;

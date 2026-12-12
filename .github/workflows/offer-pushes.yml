@@ -1,0 +1,33 @@
+# Sends push notifications for scheduled customer-app offers once they go
+# live (see app/api/cron/offer-pushes). Offers that are live when saved are
+# pushed straight away; this only covers ones scheduled for later.
+#
+# Needs the repository secret CRON_SECRET, set to the same value as the
+# CRON_SECRET environment variable in Vercel.
+
+name: Offer pushes
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Call /api/cron/offer-pushes
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -u
+          if [ -z "${CRON_SECRET}" ]; then
+            echo "CRON_SECRET is not set; skipping."
+            exit 0
+          fi
+          curl -sS --fail-with-body --max-time 60 \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "https://shreeshyampharmacy.com/api/cron/offer-pushes"

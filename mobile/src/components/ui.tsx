@@ -506,7 +506,59 @@ export function Meter({ fraction, low }: { fraction: number; low?: boolean }) {
   );
 }
 
+/** A label, an optional line under it, and a lime on/off switch. */
+export function ToggleRow({
+  icon,
+  title,
+  body,
+  value,
+  onChange,
+  disabled,
+}: {
+  icon: IconName;
+  title: string;
+  body?: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+}) {
+  const theme = useTheme();
+  const reduced = useReducedMotion();
+  const x = useSharedValue(value ? 1 : 0);
+  useEffect(() => {
+    x.set(reduced ? (value ? 1 : 0) : withTiming(value ? 1 : 0, { duration: 180 }));
+  }, [value, reduced, x]);
+  const knob = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * 20 }] }));
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value, disabled }}
+      accessibilityLabel={title}
+      disabled={disabled}
+      onPress={() => onChange(!value)}
+      style={[styles.toggleRow, { opacity: disabled ? 0.5 : 1 }]}>
+      <Icon name={icon} size={20} color={value ? theme.primary : theme.textSecondary} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <ThemedText type="smallBold" style={{ fontSize: 15 }}>
+          {title}
+        </ThemedText>
+        {body ? (
+          <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 12 }}>
+            {body}
+          </ThemedText>
+        ) : null}
+      </View>
+      <View style={[styles.track, { backgroundColor: value ? theme.primary : theme.backgroundSelected, borderColor: value ? theme.primary : theme.borderStrong }]}>
+        <Animated.View style={[styles.knob, { backgroundColor: value ? theme.onPrimary : theme.textSecondary }, knob]} />
+      </View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  track: { width: 50, height: 30, borderRadius: 15, borderWidth: 1, padding: 3, justifyContent: 'center' },
+  knob: { width: 22, height: 22, borderRadius: 11 },
   scroll: { flexGrow: 1 },
   inner: {
     width: '100%',

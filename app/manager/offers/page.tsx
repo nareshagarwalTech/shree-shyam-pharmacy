@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { format } from 'date-fns';
 import {
   ArrowLeft,
+  Bell,
   CalendarClock,
   IndianRupee,
   Pause,
@@ -63,6 +64,9 @@ interface Draft {
   total_limit: string;
   first_order_only: boolean;
   audience_group_id: string;
+  push_enabled: boolean;
+  /** Already pushed: the box is shown ticked and locked. */
+  pushed: boolean;
 }
 
 const toLocalInput = (iso: string | null) => (iso ? format(new Date(iso), "yyyy-MM-dd'T'HH:mm") : '');
@@ -83,6 +87,8 @@ function emptyDraft(): Draft {
     total_limit: '',
     first_order_only: false,
     audience_group_id: '',
+    push_enabled: true,
+    pushed: false,
   };
 }
 
@@ -103,6 +109,8 @@ function draftFrom(o: AppOfferWithStats): Draft {
     total_limit: o.total_limit != null ? String(o.total_limit) : '',
     first_order_only: o.first_order_only,
     audience_group_id: o.audience_group_id ?? '',
+    push_enabled: o.push_enabled,
+    pushed: o.pushed_at != null,
   };
 }
 
@@ -191,11 +199,13 @@ export default function OffersPage() {
       total_limit: draft.total_limit,
       first_order_only: draft.first_order_only,
       audience_group_id: draft.audience_group_id || null,
+      ...(draft.pushed ? {} : { push_enabled: draft.push_enabled }),
     };
     setSaving(true);
     try {
-      await api(draft.id ? 'PATCH' : 'POST', body);
-      setToast({ message: draft.id ? 'Offer updated' : 'Offer created', type: 'success' });
+      const res = await api(draft.id ? 'PATCH' : 'POST', body);
+      const sent = typeof res.pushed === 'number' ? ` · notification sent to ${res.pushed} phone${res.pushed === 1 ? '' : 's'}` : '';
+      setToast({ message: `${draft.id ? 'Offer updated' : 'Offer created'}${sent}`, type: 'success' });
       setDraft(null);
       await load();
     } catch (e) {
@@ -315,6 +325,14 @@ export default function OffersPage() {
                         {format(new Date(o.valid_from), 'dd MMM yyyy, h:mm a')}
                         {o.valid_to ? ` → ${format(new Date(o.valid_to), 'dd MMM yyyy, h:mm a')}` : ' → no end'}
                       </span>
+                      {o.push_enabled ? (
+                        <span className="inline-flex items-center gap-1">
+                          <Bell className="w-3 h-3" />
+                          {o.pushed_at
+                            ? `Notified ${o.pushed_count ?? 0} phone${o.pushed_count === 1 ? '' : 's'}, ${format(new Date(o.pushed_at), 'dd MMM, h:mm a')}`
+                            : 'Notification when live'}
+                        </span>
+                      ) : null}
                       <span className="inline-flex items-center gap-1">
                         <Users className="w-3 h-3" />
                         {o.audience_group_id ? groupName.get(o.audience_group_id) ?? 'Group' : 'All app customers'}
@@ -515,6 +533,18 @@ function OfferForm({
                 Only app customers linked to a store customer in this group will see it.
               </p>
             ) : null}
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={draft.push_enabled || draft.pushed} disabled={draft.pushed}
+                onChange={(e) => set('push_enabled', e.target.checked)} />
+              <span>
+                <span className="font-medium inline-flex items-center gap-1"><Bell className="w-3.5 h-3.5" /> Send a notification</span>
+                <span className="block text-xs text-gray-500">
+                  {draft.pushed
+                    ? 'Already sent. Each offer is sent once.'
+                    : 'Goes to customers who turned on offer notifications, as soon as the offer is live (now, or at the start time).'}
+                </span>
+              </span>
+            </label>
           </section>
         </div>
 

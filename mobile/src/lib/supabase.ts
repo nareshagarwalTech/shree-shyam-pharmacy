@@ -52,6 +52,9 @@ export interface AppCustomer {
   address: string | null;
   landmark: string | null;
   linked_customer_id: string | null;
+  /** Migration 031: offer pushes are opt-in; order updates default on. */
+  notify_offers: boolean;
+  notify_orders: boolean;
   created_at: string;
   updated_at: string;
 }

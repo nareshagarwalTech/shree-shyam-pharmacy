@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
+import { unregisterPush } from '@/lib/push';
 import { supabase, type AppCustomer } from '@/lib/supabase';
 
 interface AuthState {
@@ -58,6 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profile,
       refreshProfile: () => loadProfile(session),
       signOut: async () => {
+        await unregisterPush().catch(() => {});
         await supabase.auth.signOut();
         setProfile(null);
       },

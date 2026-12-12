@@ -307,6 +307,13 @@ export const en = {
   "coupon.err.min_order": "Add medicines worth {amount} or more to use this code.",
   "order.discount": "Coupon {code}",
   "order.couponPending": "Coupon {code} will be taken off when the order is priced.",
+  "notif.sectionTitle": "Notifications",
+  "notif.orders": "Order updates",
+  "notif.ordersBody": "Price ready, packed, out for delivery.",
+  "notif.offers": "Offers and coupons",
+  "notif.offersBody": "New discounts from the pharmacy. Off unless you turn it on.",
+  "notif.blocked": "Notifications are turned off for this app in your phone's settings.",
+  "notif.notOnWeb": "Notifications work in the phone app.",
 } as const;
 
 export type StringKey = keyof typeof en;
@@ -618,6 +625,13 @@ export const hi: Record<StringKey, string> = {
   "coupon.err.min_order": "यह कोड लगाने के लिए {amount} या उससे ज़्यादा की दवाइयाँ जोड़ें।",
   "order.discount": "कूपन {code}",
   "order.couponPending": "ऑर्डर की कीमत तय होने पर कूपन {code} की छूट घटेगी।",
+  "notif.sectionTitle": "सूचनाएँ",
+  "notif.orders": "ऑर्डर अपडेट",
+  "notif.ordersBody": "कीमत तैयार, पैक हुआ, डिलीवरी के लिए निकला।",
+  "notif.offers": "ऑफ़र और कूपन",
+  "notif.offersBody": "फ़ार्मेसी की नई छूट। आप चालू करें तभी मिलेंगी।",
+  "notif.blocked": "फ़ोन की सेटिंग में इस ऐप की सूचनाएँ बंद हैं।",
+  "notif.notOnWeb": "सूचनाएँ फ़ोन ऐप में काम करती हैं।",
 };
 
 export const te: Record<StringKey, string> = {
@@ -927,4 +941,11 @@ export const te: Record<StringKey, string> = {
   "coupon.err.min_order": "ఈ కోడ్ వాడటానికి {amount} లేదా అంతకంటే ఎక్కువ విలువైన మందులు జోడించండి.",
   "order.discount": "కూపన్ {code}",
   "order.couponPending": "ఆర్డర్ ధర నిర్ణయించినప్పుడు కూపన్ {code} తగ్గింపు తీసివేయబడుతుంది.",
+  "notif.sectionTitle": "నోటిఫికేషన్లు",
+  "notif.orders": "ఆర్డర్ అప్‌డేట్లు",
+  "notif.ordersBody": "ధర సిద్ధం, ప్యాక్ అయింది, డెలివరీకి బయలుదేరింది.",
+  "notif.offers": "ఆఫర్లు, కూపన్లు",
+  "notif.offersBody": "ఫార్మసీ నుండి కొత్త తగ్గింపులు. మీరు ఆన్ చేస్తేనే వస్తాయి.",
+  "notif.blocked": "ఫోన్ సెట్టింగ్స్‌లో ఈ యాప్ నోటిఫికేషన్లు ఆఫ్ చేసి ఉన్నాయి.",
+  "notif.notOnWeb": "నోటిఫికేషన్లు ఫోన్ యాప్‌లో పనిచేస్తాయి.",
 };

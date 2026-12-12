@@ -30,6 +30,8 @@ const config: ExpoConfig = {
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
     predictiveBackGestureEnabled: false,
+    // Firebase config for Android push (EAS file variable GOOGLE_SERVICES_JSON).
+    ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
   },
   web: {
     output: 'single',
@@ -59,6 +61,9 @@ const config: ExpoConfig = {
       },
     ],
   ],
+  // Push notifications need an EAS project (eas init). Its ID comes from the
+  // environment so this file needs no edit: EAS_PROJECT_ID=<uuid>.
+  extra: process.env.EAS_PROJECT_ID ? { eas: { projectId: process.env.EAS_PROJECT_ID } } : {},
   experiments: {
     typedRoutes: true,
     reactCompiler: true,

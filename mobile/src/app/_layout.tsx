@@ -25,6 +25,7 @@ import { I18nProvider, scriptFont, useI18n } from '@/lib/i18n';
 import { LanguagePicker } from '@/components/language-picker';
 import { fetchMedicine } from '@/lib/medicines';
 import { addRefillTapListener } from '@/lib/notifications';
+import { addPushTapListener, registerForPush } from '@/lib/push';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -76,6 +77,21 @@ function RootNavigator() {
     });
     return () => sub.remove();
   }, [add]);
+
+  // Pharmacy pushes: keep this phone registered (in the current language)
+  // and open the right screen when one is tapped.
+  const signedIn = !!session && !!profile;
+  useEffect(() => {
+    if (signedIn) registerForPush(lang);
+  }, [signedIn, lang]);
+
+  useEffect(() => {
+    const sub = addPushTapListener((data) => {
+      if (data.kind === 'order') router.push({ pathname: '/order/[id]', params: { id: data.orderId } });
+      else router.push('/offers');
+    });
+    return () => sub.remove();
+  }, []);
 
   if (!initialized || !fontsReady || !langReady) return null;
   // First launch on this device: pick a language before anything else.

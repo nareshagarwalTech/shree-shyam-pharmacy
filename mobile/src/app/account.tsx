@@ -1,15 +1,17 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { LanguageOptions } from '@/components/language-picker';
 import { ThemedText } from '@/components/themed-text';
-import { Appear, Button, Card, Icon, Screen, SectionTitle } from '@/components/ui';
+import { Appear, Button, Card, ErrorText, Icon, Screen, SectionTitle, ToggleRow } from '@/components/ui';
 import { BRAND } from '@/config/brand';
 import { Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
-import { useT } from '@/lib/i18n';
+import { useI18n, useT } from '@/lib/i18n';
+import { registerForPush, setNotificationPrefs } from '@/lib/push';
 import { syncReminderNotifications } from '@/lib/notifications';
 import { supabase, type Reminder } from '@/lib/supabase';
 import { openWhatsApp } from '@/lib/whatsapp';
@@ -46,6 +48,10 @@ export default function AccountScreen() {
       <Button title={t('account.edit')} icon="create-outline" variant="secondary" onPress={() => router.push('/edit-profile')} />
 
       <Appear index={1}>
+        <NotificationPrefs />
+      </Appear>
+
+      <Appear index={1}>
         <Card>
           <SectionTitle icon="language" title={t('lang.title')} />
           <LanguageOptions onPicked={() => rescheduleInNewLanguage()} />
@@ -74,6 +80,65 @@ export default function AccountScreen() {
         {BRAND.displayName} v{Constants.expoConfig?.version ?? '0.0.0'}
       </ThemedText>
     </Screen>
+  );
+}
+
+function NotificationPrefs() {
+  const t = useT();
+  const { lang } = useI18n();
+  const { profile, refreshProfile } = useAuth();
+  const [offers, setOffers] = useState(profile?.notify_offers ?? false);
+  const [orders, setOrders] = useState(profile?.notify_orders ?? true);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const onPhone = Platform.OS === 'ios' || Platform.OS === 'android';
+
+  async function change(next: { offers?: boolean; orders?: boolean }) {
+    setBusy(true);
+    setNote(null);
+    // Turning something on asks the phone for permission if needed.
+    if (next.offers || next.orders) {
+      const ok = await registerForPush(lang, true);
+      if (!ok && onPhone) setNote(t('notif.blocked'));
+    }
+    try {
+      await setNotificationPrefs(next);
+      if (next.offers !== undefined) setOffers(next.offers);
+      if (next.orders !== undefined) setOrders(next.orders);
+      await refreshProfile();
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : t('somethingWrong'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <SectionTitle icon="notifications" title={t('notif.sectionTitle')} />
+      <ToggleRow
+        icon="bag-check-outline"
+        title={t('notif.orders')}
+        body={t('notif.ordersBody')}
+        value={orders}
+        disabled={busy}
+        onChange={(v) => change({ orders: v })}
+      />
+      <ToggleRow
+        icon="pricetags-outline"
+        title={t('notif.offers')}
+        body={t('notif.offersBody')}
+        value={offers}
+        disabled={busy}
+        onChange={(v) => change({ offers: v })}
+      />
+      {!onPhone ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {t('notif.notOnWeb')}
+        </ThemedText>
+      ) : null}
+      <ErrorText>{note}</ErrorText>
+    </Card>
   );
 }
 

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 
+import { pushOrderUpdate } from '@/lib/push';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { staffTierFromRequest } from '@/lib/staff-token';
 import type { AppOrder, AppOrderStatus, AppPaymentStatus } from '@/lib/supabase';
@@ -133,9 +134,20 @@ export async function PATCH(req: Request) {
     const clean = Object.fromEntries(Object.entries(update).filter(([, v]) => v !== undefined));
     if (Object.keys(clean).length === 0) return bad('Nothing to update');
 
+    const { data: before } = await db.from('app_orders').select('status, payment_status, quoted_amount')
+      .eq('id', body.id).maybeSingle();
+
     const { data, error } = await db.from('app_orders').update(clean).eq('id', body.id)
       .select('*, offer:app_offers(title, discount_type, discount_value, max_discount, min_order)').single();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+    // Tell the customer (if they keep order updates on). A changed price on an
+    // already-quoted order counts as a new quote.
+    if (before) {
+      const repriced = data.status === 'quoted' && Number(before.quoted_amount ?? -1) !== Number(data.quoted_amount ?? -1);
+      if (data.status !== before.status || repriced) await pushOrderUpdate(db, data, data.status);
+      if (data.payment_status === 'paid' && before.payment_status !== 'paid') await pushOrderUpdate(db, data, 'paid');
+    }
     return NextResponse.json({ order: data });
   } catch (e) {
     return bad(e instanceof Error ? e.message : 'Invalid input');
