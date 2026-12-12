@@ -10,7 +10,9 @@ import { useOffers } from '@/lib/offers';
 
 export default function OffersScreen() {
   const t = useT();
-  const { offers, loading, reload } = useOffers();
+  const { offers: all, loading, reload } = useOffers();
+  // Points rewards live on the Points screen.
+  const offers = all.filter((o) => o.points_cost == null);
   const [notice, setNotice] = useState<string | null>(null);
 
   return (

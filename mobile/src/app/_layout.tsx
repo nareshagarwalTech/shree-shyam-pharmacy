@@ -142,6 +142,7 @@ function RootNavigator() {
         <Stack.Screen name="share/index" options={{ headerShown: true, title: t('hdr.shareLinks'), headerBackTitle: t('hdr.back') }} />
         <Stack.Screen name="family" options={{ headerShown: true, title: t('fam.title'), headerBackTitle: t('hdr.back') }} />
         <Stack.Screen name="offers" options={{ headerShown: true, title: t('hdr.offers'), headerBackTitle: t('hdr.back') }} />
+        <Stack.Screen name="points" options={{ headerShown: true, title: t('hdr.points'), headerBackTitle: t('hdr.back') }} />
         <Stack.Screen name="reminder/[id]" options={{ headerShown: true, title: t('hdr.reminder'), presentation: 'modal' }} />
       </Stack.Protected>
     </Stack>

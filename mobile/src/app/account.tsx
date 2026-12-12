@@ -50,6 +50,10 @@ export default function AccountScreen() {
       <Button title={t('account.edit')} icon="create-outline" variant="secondary" onPress={() => router.push('/edit-profile')} />
 
       <Appear index={1}>
+        <Button title={t('pts.open')} icon="sparkles-outline" variant="secondary" onPress={() => router.push('/points')} />
+      </Appear>
+
+      <Appear index={1}>
         <NotificationPrefs />
       </Appear>
 

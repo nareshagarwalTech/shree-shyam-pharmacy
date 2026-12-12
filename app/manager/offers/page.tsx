@@ -7,6 +7,8 @@ import {
   ArrowLeft,
   Bell,
   CalendarClock,
+  Coins,
+  Gift,
   IndianRupee,
   Pause,
   Pencil,
@@ -23,7 +25,7 @@ import {
 import Toast from '@/components/Toast';
 import { useManagerAuth } from '@/components/ManagerAuthProvider';
 import { COUPON_CODE_RE, couponDiscount } from '@/lib/offers';
-import type { AppDiscountType, AppOfferWithStats } from '@/lib/supabase';
+import type { AppDiscountType, AppOfferWithStats, AppPointsSummary } from '@/lib/supabase';
 
 interface Group {
   id: string;
@@ -36,7 +38,7 @@ function phaseOf(o: AppOfferWithStats, now: number): Phase {
   if (!o.is_active) return 'paused';
   if (new Date(o.valid_from).getTime() > now) return 'scheduled';
   if (o.valid_to && new Date(o.valid_to).getTime() <= now) return 'ended';
-  if (o.total_limit != null && o.uses >= o.total_limit) return 'ended';
+  if (o.total_limit != null && (o.points_cost != null ? o.swapped : o.uses) >= o.total_limit) return 'ended';
   return 'live';
 }
 
@@ -67,6 +69,15 @@ interface Draft {
   push_enabled: boolean;
   /** Already pushed: the box is shown ticked and locked. */
   pushed: boolean;
+  /** A loyalty reward: bought with points, no shared code. */
+  reward: boolean;
+  points_cost: string;
+}
+
+interface PointsSettings {
+  points_enabled: boolean;
+  points_per_rupee: number;
+  points_expiry_days: number;
 }
 
 const toLocalInput = (iso: string | null) => (iso ? format(new Date(iso), "yyyy-MM-dd'T'HH:mm") : '');
@@ -89,6 +100,8 @@ function emptyDraft(): Draft {
     audience_group_id: '',
     push_enabled: true,
     pushed: false,
+    reward: false,
+    points_cost: '500',
   };
 }
 
@@ -111,6 +124,8 @@ function draftFrom(o: AppOfferWithStats): Draft {
     audience_group_id: o.audience_group_id ?? '',
     push_enabled: o.push_enabled,
     pushed: o.pushed_at != null,
+    reward: o.points_cost != null,
+    points_cost: o.points_cost != null ? String(o.points_cost) : '500',
   };
 }
 
@@ -129,6 +144,8 @@ export default function OffersPage() {
   const [groups, setGroups] = useState<Group[]>([]);
   const [cap, setCap] = useState(20);
   const [capDraft, setCapDraft] = useState('20');
+  const [points, setPoints] = useState<PointsSettings>({ points_enabled: true, points_per_rupee: 1, points_expiry_days: 365 });
+  const [pointsSummary, setPointsSummary] = useState<AppPointsSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
@@ -162,6 +179,14 @@ export default function OffersPage() {
       const c = Number(json.settings?.max_discount_percent ?? 20);
       setCap(c);
       setCapDraft(String(c));
+      if (json.settings?.points_per_rupee != null) {
+        setPoints({
+          points_enabled: json.settings.points_enabled !== false,
+          points_per_rupee: Number(json.settings.points_per_rupee),
+          points_expiry_days: Number(json.settings.points_expiry_days),
+        });
+      }
+      setPointsSummary(json.points ?? null);
       setNow(Date.now());
     } catch (e) {
       setToast({ message: e instanceof Error ? e.message : 'Could not load offers', type: 'error' });
@@ -178,8 +203,11 @@ export default function OffersPage() {
 
   const save = async () => {
     if (!draft) return;
-    const code = draft.code.trim().toUpperCase();
+    const code = draft.reward ? '' : draft.code.trim().toUpperCase();
     if (!draft.title.trim()) return setToast({ message: 'Give the offer a title', type: 'error' });
+    if (draft.reward && !(Number(draft.points_cost) >= 1)) {
+      return setToast({ message: 'Set how many points the reward costs', type: 'error' });
+    }
     if (code && !COUPON_CODE_RE.test(code)) {
       return setToast({ message: 'Code must be 3–20 letters or digits, no spaces', type: 'error' });
     }
@@ -190,7 +218,8 @@ export default function OffersPage() {
       image_url: draft.image_url,
       code,
       discount_type: draft.discount_type,
-      discount_value: code ? draft.discount_value : 0,
+      discount_value: code || draft.reward ? draft.discount_value : 0,
+      points_cost: draft.reward ? draft.points_cost : null,
       max_discount: draft.discount_type === 'percent' ? draft.max_discount : '',
       min_order: draft.min_order,
       valid_from: draft.valid_from ? new Date(draft.valid_from).toISOString() : '',
@@ -232,6 +261,20 @@ export default function OffersPage() {
       setToast({ message: 'Discount cap saved', type: 'success' });
     } catch (e) {
       setToast({ message: e instanceof Error ? e.message : 'Could not save cap', type: 'error' });
+    }
+  };
+
+  const savePoints = async (changes: Partial<PointsSettings>) => {
+    try {
+      const json = await api('PATCH', { settings: changes });
+      setPoints({
+        points_enabled: json.settings.points_enabled !== false,
+        points_per_rupee: Number(json.settings.points_per_rupee),
+        points_expiry_days: Number(json.settings.points_expiry_days),
+      });
+      setToast({ message: 'Points settings saved', type: 'success' });
+    } catch (e) {
+      setToast({ message: e instanceof Error ? e.message : 'Could not save points settings', type: 'error' });
     }
   };
 
@@ -287,6 +330,8 @@ export default function OffersPage() {
           </div>
         </div>
 
+        <PointsCard key={`${points.points_per_rupee}-${points.points_expiry_days}`} settings={points} summary={pointsSummary} onSave={savePoints} />
+
         {loading ? (
           <div className="text-center text-gray-500 py-12">Loading…</div>
         ) : sorted.length === 0 ? (
@@ -307,10 +352,15 @@ export default function OffersPage() {
                       {o.code ? (
                         <span className="font-mono text-xs px-2 py-0.5 rounded bg-gray-900 text-lime-300 tracking-wider">{o.code}</span>
                       ) : null}
+                      {o.points_cost != null ? (
+                        <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">
+                          <Gift className="w-3 h-3" /> {o.points_cost.toLocaleString('en-IN')} points
+                        </span>
+                      ) : null}
                     </div>
                     {o.message ? <p className="text-sm text-gray-600">{o.message}</p> : null}
                     <div className="text-xs text-gray-500 flex flex-wrap gap-x-3 gap-y-1">
-                      {o.code ? (
+                      {o.code || o.points_cost != null ? (
                         <span className="inline-flex items-center gap-1">
                           {o.discount_type === 'percent' ? <Percent className="w-3 h-3" /> : <IndianRupee className="w-3 h-3" />}
                           {o.discount_type === 'percent' ? `${Number(o.discount_value)}% off` : `${Number(o.discount_value)} off`}
@@ -341,10 +391,17 @@ export default function OffersPage() {
                     </div>
                   </div>
                   <div className="text-right text-sm space-y-1">
-                    <div>
-                      <span className="font-semibold">{o.uses}</span>
-                      {o.total_limit != null ? ` / ${o.total_limit}` : ''} uses
-                    </div>
+                    {o.points_cost != null ? (
+                      <div>
+                        <span className="font-semibold">{o.swapped}</span>
+                        {o.total_limit != null ? ` / ${o.total_limit}` : ''} swapped · {o.uses} used
+                      </div>
+                    ) : (
+                      <div>
+                        <span className="font-semibold">{o.uses}</span>
+                        {o.total_limit != null ? ` / ${o.total_limit}` : ''} uses
+                      </div>
+                    )}
                     <div className="text-gray-500 text-xs">
                       <Money value={o.discount_given} /> given
                     </div>
@@ -370,6 +427,7 @@ export default function OffersPage() {
           setDraft={setDraft}
           groups={groups}
           cap={cap}
+          perRupee={points.points_per_rupee}
           saving={saving}
           onSave={save}
           onClose={() => setDraft(null)}
@@ -386,6 +444,7 @@ function OfferForm({
   setDraft,
   groups,
   cap,
+  perRupee,
   saving,
   onSave,
   onClose,
@@ -394,12 +453,18 @@ function OfferForm({
   setDraft: (d: Draft) => void;
   groups: Group[];
   cap: number;
+  perRupee: number;
   saving: boolean;
   onSave: () => void;
   onClose: () => void;
 }) {
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft({ ...draft, [k]: v });
-  const hasCode = draft.code.trim() !== '';
+  const hasCode = draft.reward || draft.code.trim() !== '';
+  const cost = Number(draft.points_cost || 0);
+  // Spend needed to earn the reward, and the share of it given back.
+  const spendForReward = perRupee > 0 && cost > 0 ? cost / perRupee : null;
+  const rewardValue = draft.discount_type === 'flat' ? Number(draft.discount_value || 0) : null;
+  const backPercent = spendForReward && rewardValue != null ? (rewardValue / spendForReward) * 100 : null;
   const sample = 500;
   const sampleOff = couponDiscount(
     {
@@ -446,12 +511,36 @@ function OfferForm({
           </section>
 
           <section className="space-y-3 border-t pt-4">
+            <div className="flex gap-2 text-sm" role="radiogroup" aria-label="How customers get it">
+              {[
+                { reward: false, label: 'Coupon code or announcement', icon: <Ticket className="w-4 h-4" /> },
+                { reward: true, label: 'Reward for points', icon: <Gift className="w-4 h-4" /> },
+              ].map((opt) => (
+                <button
+                  key={opt.label} type="button" role="radio" aria-checked={draft.reward === opt.reward}
+                  onClick={() => setDraft({ ...draft, reward: opt.reward, ...(opt.reward ? { code: '' } : {}) })}
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 font-medium ${
+                    draft.reward === opt.reward ? 'border-gray-900 bg-gray-900 text-white' : 'hover:bg-gray-50'
+                  }`}
+                >
+                  {opt.icon} {opt.label}
+                </button>
+              ))}
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {draft.reward ? (
+                <label className={label}>
+                  Points it costs
+                  <input className={input} type="number" min="1" value={draft.points_cost}
+                    onChange={(e) => set('points_cost', e.target.value)} />
+                </label>
+              ) : (
               <label className={label}>
                 Coupon code (leave empty for an announcement)
                 <input className={`${input} font-mono uppercase tracking-wider`} maxLength={20} value={draft.code}
                   onChange={(e) => set('code', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} placeholder="DIWALI10" />
               </label>
+              )}
               {hasCode ? (
                 <div className={label}>
                   Discount
@@ -498,6 +587,15 @@ function OfferForm({
                   <input type="checkbox" checked={draft.first_order_only} onChange={(e) => set('first_order_only', e.target.checked)} />
                   First order only
                 </label>
+                {draft.reward && spendForReward ? (
+                  <p className="text-xs text-amber-900 bg-amber-50 rounded-lg p-2.5">
+                    A customer earns {cost.toLocaleString('en-IN')} points by spending <Money value={spendForReward} />.
+                    {backPercent != null ? (
+                      <> This reward gives back <strong>{backPercent.toFixed(1)}%</strong> of that spend.</>
+                    ) : null}{' '}
+                    Customers swap points for a personal one-time code in the app; &quot;uses per customer&quot; limits how often each can swap.
+                  </p>
+                ) : null}
                 <p className="text-xs text-gray-500 bg-gray-50 rounded-lg p-2.5">
                   On a <Money value={sample} /> order this takes off <strong><Money value={sampleOff} /></strong>.
                   The store cap of {cap}% always applies; the pharmacist sees the discount when pricing the order.
@@ -555,6 +653,66 @@ function OfferForm({
             {saving ? 'Saving…' : draft.id ? 'Save changes' : 'Create offer'}
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function PointsCard({
+  settings,
+  summary,
+  onSave,
+}: {
+  settings: PointsSettings;
+  summary: AppPointsSummary | null;
+  onSave: (changes: Partial<PointsSettings>) => void;
+}) {
+  const [rate, setRate] = useState(String(settings.points_per_rupee));
+  const [days, setDays] = useState(String(settings.points_expiry_days));
+  const dirty = rate !== String(settings.points_per_rupee) || days !== String(settings.points_expiry_days);
+  const stat = (n: number | undefined) => Number(n ?? 0).toLocaleString('en-IN');
+
+  return (
+    <div className="bg-white rounded-xl border p-4 space-y-3 text-sm">
+      <div className="flex flex-wrap items-center gap-3">
+        <Coins className="w-5 h-5 text-amber-600" />
+        <div className="flex-1 min-w-[220px]">
+          <div className="font-semibold text-gray-900">Loyalty points</div>
+          <div className="text-gray-500">
+            Customers earn points on what they pay for app orders (not the delivery fee) and swap them for rewards.
+          </div>
+        </div>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={settings.points_enabled}
+            onChange={(e) => onSave({ points_enabled: e.target.checked })} />
+          On
+        </label>
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-xs font-medium text-gray-600">
+          Points per rupee
+          <input type="number" min="0" max="100" step="0.1" value={rate} onChange={(e) => setRate(e.target.value)}
+            className="mt-1 block w-24 border rounded-lg px-2 py-1.5 text-sm" />
+        </label>
+        <label className="text-xs font-medium text-gray-600">
+          Points last (days)
+          <input type="number" min="30" max="3650" value={days} onChange={(e) => setDays(e.target.value)}
+            className="mt-1 block w-24 border rounded-lg px-2 py-1.5 text-sm" />
+        </label>
+        <button
+          onClick={() => onSave({ points_per_rupee: Number(rate), points_expiry_days: Number(days) })} disabled={!dirty}
+          className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold disabled:opacity-40"
+        >
+          Save
+        </button>
+        {summary ? (
+          <div className="ml-auto flex gap-4 text-xs text-gray-500">
+            <span><strong className="text-gray-900 text-sm">{stat(summary.members)}</strong> customers earning</span>
+            <span><strong className="text-gray-900 text-sm">{stat(summary.issued)}</strong> issued</span>
+            <span><strong className="text-gray-900 text-sm">{stat(summary.redeemed)}</strong> swapped</span>
+            <span><strong className="text-gray-900 text-sm">{stat(summary.outstanding)}</strong> unspent</span>
+          </div>
+        ) : null}
       </div>
     </div>
   );

@@ -190,8 +190,47 @@ export interface Offer {
   min_order: number;
   valid_to: string | null;
   first_order_only: boolean;
-  /** False once this customer has used up the code. */
+  /** False once this customer has used up the code (or, for a reward, can't swap now). */
   usable: boolean;
+  /** Set = a loyalty reward bought with points (migration 035). */
+  points_cost: number | null;
+  /** Why it isn't usable: a CouponProblem, or 'not_enough_points' for a reward. */
+  problem: string | null;
+}
+
+export type RewardProblem = 'not_found' | 'not_started' | 'expired' | 'not_for_you' | 'used_up' | 'already_used' | 'not_enough_points';
+
+export interface PointsEntry {
+  id: string;
+  kind: 'earn' | 'redeem' | 'reverse' | 'adjust';
+  points: number;
+  created_at: string;
+  expires_at: string | null;
+  note: string | null;
+  order_no: number | null;
+}
+
+export interface RewardCode {
+  code: string;
+  expires_at: string;
+  title: string;
+  discount_type: DiscountType;
+  discount_value: number;
+  max_discount: number | null;
+  min_order: number;
+}
+
+/** app_my_points() */
+export interface PointsInfo {
+  enabled: boolean;
+  per_rupee: number;
+  expiry_days: number;
+  balance: number;
+  expiring_soon: number;
+  next_expiry: string | null;
+  lifetime: number;
+  history: PointsEntry[];
+  codes: RewardCode[];
 }
 
 export type CouponProblem =

@@ -174,7 +174,7 @@ See `docs/WHATSAPP_INTEGRATION.md` if a real API is later added.
 - Keep customer data in `app_*` tables; don't enable RLS on the existing staff tables.
 - `mobile/` is excluded from the root tsconfig, ESLint and Vercel build (`.vercelignore`). It has its own `package.json`; see `mobile/README.md`.
 - Test against the DEV Supabase project `ypfhudxxyrdskgbikkys`, not live.
-- Migrations 030–033 extend it: 030 offers/coupons (manager page `/manager/offers`, `/api/offers`; discount clamped by trigger, store-wide cap in `app_settings.max_discount_percent`), 031 push tokens + notification prefs (`lib/push.ts`, cron `/api/cron/offer-pushes` run by `.github/workflows/offer-pushes.yml`), 032 secure share links (public page `/s/<token>`, `/api/share/[token]`), 033 family members, more record kinds, dose log (`app_log_dose`).
+- Migrations 030–033 extend it: 030 offers/coupons (manager page `/manager/offers`, `/api/offers`; discount clamped by trigger, store-wide cap in `app_settings.max_discount_percent`), 031 push tokens + notification prefs (`lib/push.ts`, cron `/api/cron/offer-pushes` run by `.github/workflows/offer-pushes.yml`), 032 secure share links (public page `/s/<token>`, `/api/share/[token]`), 033 family members, more record kinds, dose log (`app_log_dose`). 034 account deletion (`/api/account/delete`; orders kept with `user_id` NULL). 035 loyalty points: ledger lots earned when an order is paid/completed, rewards = offers with `points_cost`, swapped for personal codes (`app_reward_codes`) that work in the coupon box.
 - Extra env vars: `CRON_SECRET` (Vercel + GitHub secret), optional `EXPO_ACCESS_TOKEN` (Vercel); app builds need `EAS_PROJECT_ID` and `GOOGLE_SERVICES_JSON`.
 
 ## Things NOT to do

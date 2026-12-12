@@ -634,6 +634,8 @@ export interface AppOffer {
   push_enabled: boolean;
   pushed_at: string | null;
   pushed_count: number | null;
+  /** Set = a reward bought with loyalty points; such an offer has no code (migration 035). */
+  points_cost: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -643,6 +645,17 @@ export interface AppOfferWithStats extends AppOffer {
   uses: number;
   customers: number;
   discount_given: number;
+  /** Rewards only: codes swapped for points, and how many were used on an order. */
+  swapped: number;
+  points_spent: number;
+}
+
+/** Loyalty totals for the manager (view app_points_summary, migration 035). */
+export interface AppPointsSummary {
+  issued: number;
+  redeemed: number;
+  outstanding: number;
+  members: number;
 }
 
 export interface AppSettings {
@@ -656,5 +669,9 @@ export interface AppSettings {
   ordering_open: boolean;
   /** Store-wide cap on any coupon, % of the order (migration 030). */
   max_discount_percent: number;
+  /** Loyalty points (migration 035). */
+  points_enabled: boolean;
+  points_per_rupee: number;
+  points_expiry_days: number;
   updated_at: string;
 }

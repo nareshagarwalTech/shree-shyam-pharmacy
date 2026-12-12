@@ -14,6 +14,7 @@ import {
   Field,
   IconButton,
   MainAction,
+  PressScale,
   Meter,
   Screen,
   Segmented,
@@ -35,6 +36,7 @@ import { useCart } from '@/lib/cart';
 import { formatRupees } from '@/lib/format';
 import { fetchMedicine, medicinePrice } from '@/lib/medicines';
 import { couponErrorFromMessage, couponProblemText, useOffers } from '@/lib/offers';
+import { formatPoints, usePoints } from '@/lib/points';
 import { useMyOrders } from '@/lib/orders';
 import { daysLeft, needsRefill, useReminders } from '@/lib/reminders';
 import { formatDate, useHealthRecords } from '@/lib/records';
@@ -54,7 +56,9 @@ export default function NewOrderScreen() {
   const { records: savedRx } = useHealthRecords('prescription');
   const { orders, reload: reloadOrders } = useMyOrders();
   const { reminders } = useReminders();
-  const { offers, reload: reloadOffers } = useOffers();
+  const { offers: allOffers, reload: reloadOffers } = useOffers();
+  const offers = allOffers.filter((o) => o.points_cost == null);
+  const { points } = usePoints();
   const cartItems = cart.lines.map((l) => ({ medicine_id: l.medicine?.id ?? null, name: l.name, qty: l.qty }));
   const live = orders.find((o) => o.status !== 'completed' && o.status !== 'cancelled');
   const lowStock = reminders
@@ -196,6 +200,21 @@ export default function NewOrderScreen() {
           <Tile icon="search" title={t('home.findMedicine')} onPress={() => router.navigate('/medicines')} />
         </Appear>
       </View>
+
+      {points?.enabled ? (
+        <PressScale accessibilityRole="button" accessibilityLabel={t('pts.open')} onPress={() => router.push('/points')}>
+          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
+            <Icon name="sparkles" size={20} color={theme.primary} />
+            <View style={{ flex: 1 }}>
+              <ThemedText type="subtitle">{t('pts.balanceLine', { n: formatPoints(points.balance) })}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {points.codes.length > 0 ? t('pts.codesReady', { count: points.codes.length }) : t('pts.seeRewards')}
+              </ThemedText>
+            </View>
+            <Icon name="chevron-forward" size={18} color={theme.textSecondary} />
+          </Card>
+        </PressScale>
+      ) : null}
 
       {offers.length > 0 ? (
         <View style={{ gap: Spacing.two }}>
