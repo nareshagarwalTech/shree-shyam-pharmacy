@@ -6,20 +6,23 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { StatusPill } from '@/components/status-pill';
 import { ThemedText } from '@/components/themed-text';
-import { Badge, Button, Card, ErrorText, Field, MainAction, Screen } from '@/components/ui';
+import { Badge, Button, Card, ErrorText, Field, Icon, MainAction, Screen, SectionTitle } from '@/components/ui';
 import { BRAND } from '@/config/brand';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { formatDateTime, formatRupees, orderTotal, PAYMENT_LABEL } from '@/lib/format';
+import { formatDateTime, formatRupees, orderTotal, paymentLabel } from '@/lib/format';
+import { OrderSteps } from '@/components/order-steps';
 import { useOrder } from '@/lib/orders';
 import { signedPrescriptionUrls } from '@/lib/prescriptions';
 import { useAppSettings } from '@/lib/settings';
 import { supabase, type AppOrder } from '@/lib/supabase';
 import { openUpiApp } from '@/lib/upi';
 import { openWhatsApp } from '@/lib/whatsapp';
+import { useT } from '@/lib/i18n';
 
 export default function OrderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const t = useT();
   const theme = useTheme();
   const settings = useAppSettings();
   const { order, setOrder, loading, reload } = useOrder(id);
@@ -46,7 +49,7 @@ export default function OrderDetailScreen() {
   if (!order) {
     return (
       <Screen tabs={false}>
-        <ThemedText>Order not found.</ThemedText>
+        <ThemedText>{t('order.notFound')}</ThemedText>
       </Screen>
     );
   }
@@ -79,7 +82,7 @@ export default function OrderDetailScreen() {
       orderNo: order.order_no,
     });
     if (!opened) {
-      setNotice(`No UPI app found. Pay ${formatRupees(total)} to ${upiId} from any UPI app, then enter the reference below.`);
+      setNotice(t('order.noUpiApp', { amount: formatRupees(total), id: upiId }));
     }
   }
 
@@ -88,43 +91,53 @@ export default function OrderDetailScreen() {
       <View style={{ gap: 6 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <ThemedText type="label" themeColor="primary">
-            {total != null && order.status === 'quoted' ? 'Price ready' : `Order #${order.order_no}`}
+            {total != null && order.status === 'quoted' ? t('live.quoted') : t('order.no', { no: order.order_no })}
           </ThemedText>
           <StatusPill status={order.status} />
         </View>
         <ThemedText type="hero" style={{ fontSize: total != null ? 52 : 36, lineHeight: total != null ? 56 : 40 }}>
-          {total != null ? formatRupees(total) : 'Being checked'}
+          {total != null ? formatRupees(total) : t('order.beingChecked')}
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
-          {Number(order.delivery_fee ?? 0) > 0 ? `incl. ${formatRupees(order.delivery_fee)} delivery · ` : ''}
-          Placed {formatDateTime(order.created_at)} · {order.fulfilment === 'delivery' ? 'Home delivery' : 'Store pickup'}
+          {Number(order.delivery_fee ?? 0) > 0 ? t('order.inclDelivery', { amount: formatRupees(order.delivery_fee) }) : ''}
+          {t('order.placedAt', { when: formatDateTime(order.created_at) })} ·{' '}
+          {t(order.fulfilment === 'delivery' ? 'home.homeDelivery' : 'home.pickupAtStore')}
         </ThemedText>
       </View>
 
+      <OrderSteps status={order.status} />
+
       {order.status === 'placed' ? (
         <Card tone="hint">
-          <ThemedText type="smallBold" themeColor="primaryText">
-            The pharmacist is checking your order.
-          </ThemedText>
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            <Icon name="eye" size={18} color={theme.primary} />
+            <ThemedText type="smallBold" themeColor="primaryText" style={{ flex: 1 }}>
+              {t('order.checking')}
+            </ThemedText>
+          </View>
           <ThemedText type="small" themeColor="primaryText">
-            You&apos;ll see the price here once it&apos;s ready. Pull down to refresh.
+            {t('order.checkingHint')}
           </ThemedText>
         </Card>
       ) : null}
 
       {total != null ? (
         <Card>
-          <ThemedText type="subtitle">Price</ThemedText>
-          <Row label="Medicines" value={formatRupees(order.quoted_amount)} />
-          {Number(order.delivery_fee ?? 0) > 0 ? <Row label="Delivery" value={formatRupees(order.delivery_fee)} /> : null}
-          <Row label="Total" value={formatRupees(total)} bold />
-          <Row label="Payment" value={`${order.payment_method === 'upi' ? 'UPI' : 'Cash'} · ${PAYMENT_LABEL[order.payment_status]}`} />
+          <SectionTitle icon="receipt" title={t('order.price')} />
+          <Row label={t('home.medicines')} value={formatRupees(order.quoted_amount)} />
+          {Number(order.delivery_fee ?? 0) > 0 ? <Row label={t('home.delivery')} value={formatRupees(order.delivery_fee)} /> : null}
+          <Row label={t('order.total')} value={formatRupees(total)} bold />
+          <Row
+            label={t('home.payment')}
+            value={`${order.payment_method === 'upi' ? 'UPI' : t('order.cash')} · ${paymentLabel(order.payment_status)}`}
+          />
         </Card>
       ) : null}
 
       {order.staff_note ? (
-        <Card tone="hint">
-          <ThemedText type="small" themeColor="primaryText">
+        <Card tone="hint" style={{ flexDirection: 'row', gap: 10 }}>
+          <Icon name="chatbubble-ellipses" size={18} color={theme.primary} />
+          <ThemedText type="small" themeColor="primaryText" style={{ flex: 1 }}>
             {order.staff_note}
           </ThemedText>
         </Card>
@@ -132,32 +145,34 @@ export default function OrderDetailScreen() {
 
       {awaitingUpi ? (
         <Card>
-          <ThemedText type="subtitle">Pay by UPI</ThemedText>
+          <SectionTitle icon="phone-portrait" title={t('order.payByUpi')} />
           {upiId ? (
             <>
-              <MainAction title={`Pay ${formatRupees(total)}`} onPress={payNow} />
+              <MainAction title={t('order.pay', { amount: formatRupees(total) })} onPress={payNow} />
               <View style={styles.upiRow}>
                 <ThemedText type="small" themeColor="textSecondary" style={{ flex: 1 }}>
-                  UPI ID: {upiId}
+                  {t('order.upiId', { id: upiId })}
                 </ThemedText>
                 <Button
-                  title="Copy"
+                  title={t('order.copy')}
+                  icon="copy-outline"
                   variant="secondary"
                   style={{ minHeight: 36 }}
-                  onPress={() => Clipboard.setStringAsync(upiId).then(() => setNotice('UPI ID copied.'))}
+                  onPress={() => Clipboard.setStringAsync(upiId).then(() => setNotice(t('order.copied')))}
                 />
               </View>
               {notice ? <ThemedText type="small">{notice}</ThemedText> : null}
               <Field
-                label="UPI reference number (UTR)"
-                hint="After paying, copy the 12-digit reference from your UPI app so we can match your payment."
+                label={t('order.utr')}
+                hint={t('order.utrHint')}
                 keyboardType="number-pad"
                 value={utr}
                 onChangeText={setUtr}
                 maxLength={22}
               />
               <Button
-                title="I've paid"
+                title={t('order.paid')}
+                icon="checkmark-circle-outline"
                 variant="secondary"
                 disabled={utr.trim().length < 6}
                 loading={busy === 'claim'}
@@ -165,21 +180,21 @@ export default function OrderDetailScreen() {
               />
             </>
           ) : (
-            <ThemedText type="small">UPI payments are being set up. Please pay at the store or ask us on WhatsApp.</ThemedText>
+            <ThemedText type="small">{t('order.upiSoon')}</ThemedText>
           )}
         </Card>
       ) : null}
 
       {order.status === 'quoted' && order.payment_method === 'cash' ? (
         <MainAction
-          title={`Confirm ${formatRupees(total)}`}
+          title={t('order.confirm', { amount: formatRupees(total) })}
           loading={busy === 'accept'}
           onPress={() => run('accept', 'app_accept_quote', { p_order_id: order.id })}
         />
       ) : null}
 
       <Card>
-        <ThemedText type="subtitle">What you sent</ThemedText>
+        <SectionTitle icon="paper-plane" title={t('order.sent')} />
         {order.items?.map((it, i) => (
           <View key={`${it.medicine_id ?? it.name}-${i}`} style={styles.row}>
             <ThemedText>
@@ -198,12 +213,12 @@ export default function OrderDetailScreen() {
         ) : null}
         {order.customer_note ? (
           <ThemedText type="small" themeColor="textSecondary">
-            Note: {order.customer_note}
+            {t('order.note', { note: order.customer_note })}
           </ThemedText>
         ) : null}
         {order.delivery_address ? (
           <ThemedText type="small" themeColor="textSecondary">
-            Deliver to: {order.delivery_address}
+            {t('order.deliverTo', { address: order.delivery_address })}
           </ThemedText>
         ) : null}
         {order.cancel_reason ? (
@@ -216,15 +231,17 @@ export default function OrderDetailScreen() {
       <ErrorText>{error}</ErrorText>
 
       <Button
-        title="Ask about this order on WhatsApp"
+        title={t('order.askWa')}
+        icon="logo-whatsapp"
         variant="secondary"
         onPress={() =>
-          openWhatsApp(settings?.store_phone ?? BRAND.pharmacyPhone, `Hello, I have a question about my order #${order.order_no}.`)
+          openWhatsApp(settings?.store_phone ?? BRAND.pharmacyPhone, t('order.waText', { no: order.order_no }))
         }
       />
       {canCancel ? (
         <Button
-          title="Cancel order"
+          title={t('order.cancel')}
+          icon="close-circle-outline"
           variant="danger"
           loading={busy === 'cancel'}
           onPress={() => run('cancel', 'app_cancel_order', { p_order_id: order.id })}

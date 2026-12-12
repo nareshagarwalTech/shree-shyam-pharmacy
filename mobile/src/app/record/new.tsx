@@ -6,18 +6,20 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, ErrorText, Field, Screen, Segmented } from '@/components/ui';
+import { Button, Card, ErrorText, Field, Icon, MainAction, Screen, SectionTitle, Segmented } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { uploadPrescriptions, type PickedImage } from '@/lib/prescriptions';
 import { parseDateInput } from '@/lib/records';
 import { supabase, type RecordKind } from '@/lib/supabase';
+import { useT } from '@/lib/i18n';
 
 const MAX_FILES = 6;
 
 export default function NewRecordScreen() {
   const theme = useTheme();
+  const t = useT();
   const { session } = useAuth();
   const [kind, setKind] = useState<RecordKind>('prescription');
   const [title, setTitle] = useState('');
@@ -34,7 +36,7 @@ export default function NewRecordScreen() {
         ? await ImagePicker.requestCameraPermissionsAsync()
         : await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      setError('Please allow access in Settings to add a photo.');
+      setError(t('rec.errPerm'));
       return;
     }
     const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.7 };
@@ -58,16 +60,16 @@ export default function NewRecordScreen() {
     if (!session) return;
     setError(null);
     if (title.trim().length === 0) {
-      setError('Give it a name, e.g. "Dr. Rao – thyroid" or "CBC report".');
+      setError(t('rec.errTitle'));
       return;
     }
     const isoDate = parseDateInput(date);
     if (date.trim() && !isoDate) {
-      setError('Enter the date as DD/MM/YYYY.');
+      setError(t('rec.errDate'));
       return;
     }
     if (files.length === 0) {
-      setError('Add at least one photo or PDF.');
+      setError(t('rec.errFiles'));
       return;
     }
     setBusy(true);
@@ -84,7 +86,7 @@ export default function NewRecordScreen() {
       if (err) throw new Error(err.message);
       router.back();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save. Please try again.');
+      setError(e instanceof Error ? e.message : t('rec.errSave'));
     } finally {
       setBusy(false);
     }
@@ -94,32 +96,30 @@ export default function NewRecordScreen() {
     <Screen tabs={false}>
       <Segmented
         options={[
-          { value: 'prescription', label: 'Prescription' },
-          { value: 'lab_report', label: 'Lab report' },
-          { value: 'other', label: 'Other' },
+          { value: 'prescription', label: t('kind.prescription'), icon: 'document-text-outline' },
+          { value: 'lab_report', label: t('kind.lab_report'), icon: 'flask-outline' },
+          { value: 'other', label: t('kind.other'), icon: 'folder-outline' },
         ]}
         value={kind}
         onChange={setKind}
       />
       <Card>
-        <ThemedText type="smallBold">Files</ThemedText>
+        <SectionTitle icon="attach" title={t('rec.files')} />
         <View style={styles.thumbs}>
           {files.map((f, i) => (
             <View key={f.uri} style={{ position: 'relative' }}>
               {f.mimeType === 'application/pdf' ? (
                 <View style={[styles.thumb, styles.pdf, { borderColor: theme.border }]}>
-                  <ThemedText type="smallBold" themeColor="danger">
-                    PDF
-                  </ThemedText>
+                  <Icon name="document" size={22} color={theme.danger} />
                   <ThemedText type="small" numberOfLines={2} style={{ fontSize: 10, lineHeight: 12, textAlign: 'center' }}>
-                    {f.name ?? `File ${i + 1}`}
+                    {f.name ?? t('rec.fileN', { n: i + 1 })}
                   </ThemedText>
                 </View>
               ) : (
                 <Image source={{ uri: f.uri }} style={[styles.thumb, { borderColor: theme.border }]} contentFit="cover" />
               )}
               <Pressable
-                accessibilityLabel={`Remove file ${i + 1}`}
+                accessibilityLabel={t('removeFile', { n: i + 1 })}
                 onPress={() => setFiles((prev) => prev.filter((x) => x.uri !== f.uri))}
                 style={[styles.remove, { backgroundColor: theme.danger }]}>
                 <ThemedText style={{ color: '#0F1012', fontWeight: 700, lineHeight: 20 }}>×</ThemedText>
@@ -129,30 +129,30 @@ export default function NewRecordScreen() {
         </View>
         {files.length < MAX_FILES ? (
           <View style={{ flexDirection: 'row', gap: Spacing.two }}>
-            <Button title="Camera" variant="secondary" onPress={() => addPhoto('camera')} style={{ flex: 1 }} />
-            <Button title="Gallery" variant="secondary" onPress={() => addPhoto('library')} style={{ flex: 1 }} />
-            <Button title="PDF" variant="secondary" onPress={addPdf} style={{ flex: 1 }} />
+            <Button title={t('camera')} icon="camera-outline" variant="secondary" onPress={() => addPhoto('camera')} style={{ flex: 1, paddingHorizontal: 8 }} />
+            <Button title={t('gallery')} icon="images-outline" variant="secondary" onPress={() => addPhoto('library')} style={{ flex: 1, paddingHorizontal: 8 }} />
+            <Button title="PDF" icon="document-outline" variant="secondary" onPress={addPdf} style={{ flex: 1, paddingHorizontal: 8 }} />
           </View>
         ) : null}
       </Card>
       <Card>
         <Field
-          label="Name"
-          placeholder={kind === 'lab_report' ? 'e.g. CBC and thyroid profile' : 'e.g. Dr. Rao – thyroid'}
+          label={t('rec.name')}
+          placeholder={t(kind === 'lab_report' ? 'rec.namePhLab' : 'rec.namePhRx')}
           value={title}
           onChangeText={setTitle}
         />
         <Field
-          label={kind === 'lab_report' ? 'Lab or hospital' : 'Doctor or hospital'}
-          placeholder="Optional"
+          label={t(kind === 'lab_report' ? 'rec.lab' : 'rec.doctor')}
+          placeholder={t('optional')}
           value={provider}
           onChangeText={setProvider}
         />
-        <Field label="Date" placeholder="DD/MM/YYYY" keyboardType="numbers-and-punctuation" value={date} onChangeText={setDate} />
-        <Field label="Note" placeholder="Optional" value={note} onChangeText={setNote} multiline />
+        <Field label={t('rec.date')} placeholder="DD/MM/YYYY" keyboardType="numbers-and-punctuation" value={date} onChangeText={setDate} />
+        <Field label={t('rec.note')} placeholder={t('optional')} value={note} onChangeText={setNote} multiline />
       </Card>
       <ErrorText>{error}</ErrorText>
-      <Button title="Save to locker" onPress={save} loading={busy} />
+      <MainAction title={t('rec.save')} onPress={save} loading={busy} />
     </Screen>
   );
 }

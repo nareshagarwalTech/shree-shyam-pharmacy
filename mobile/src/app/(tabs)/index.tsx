@@ -19,46 +19,32 @@ import {
   Segmented,
   Stepper,
   Tile,
+  Appear,
+  Icon,
+  SectionTitle,
 } from '@/components/ui';
+import { LiveOrderCard } from '@/components/live-order-card';
+import { useT } from '@/lib/i18n';
 import { BRAND } from '@/config/brand';
 import { Radius, Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { useCart } from '@/lib/cart';
-import { formatRupees, orderTotal } from '@/lib/format';
+import { formatRupees } from '@/lib/format';
 import { fetchMedicine, medicinePrice } from '@/lib/medicines';
 import { useMyOrders } from '@/lib/orders';
 import { daysLeft, needsRefill, useReminders } from '@/lib/reminders';
 import { formatDate, useHealthRecords } from '@/lib/records';
 import { uploadPrescriptions, type PickedImage } from '@/lib/prescriptions';
 import { useAppSettings } from '@/lib/settings';
-import { supabase, type AppOrder, type Fulfilment, type OrderStatus, type PaymentMethod, type Reminder } from '@/lib/supabase';
+import { supabase, type AppOrder, type Fulfilment, type PaymentMethod, type Reminder } from '@/lib/supabase';
 import { openWhatsApp } from '@/lib/whatsapp';
 
 const MAX_PHOTOS = 4;
 
-const LIVE_TITLE: Partial<Record<OrderStatus, string>> = {
-  placed: 'Pharmacist checking',
-  quoted: 'Price ready',
-  confirmed: 'Being packed',
-  ready: 'Ready for pickup',
-  out_for_delivery: 'Out for delivery',
-};
-const LIVE_STEP: Partial<Record<OrderStatus, number>> = { placed: 1, quoted: 2, confirmed: 2, ready: 3, out_for_delivery: 3 };
-
-function liveSummary(o: AppOrder): string {
-  const total = orderTotal(o);
-  const count = o.items?.length ?? 0;
-  return [
-    total != null ? `${o.payment_status === 'paid' ? 'Paid' : 'Total'} ${formatRupees(total)}` : 'Waiting for the price',
-    count ? `${count} medicine${count === 1 ? '' : 's'}` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-}
-
 export default function NewOrderScreen() {
   const theme = useTheme();
+  const t = useT();
   const { session, profile } = useAuth();
   const settings = useAppSettings();
   const cart = useCart();
@@ -91,7 +77,7 @@ export default function NewOrderScreen() {
         ? await ImagePicker.requestCameraPermissionsAsync()
         : await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      setError(`Please allow ${source === 'camera' ? 'camera' : 'photo'} access in Settings to attach a prescription.`);
+      setError(t(source === 'camera' ? 'home.errCamera' : 'home.errPhotos'));
       return;
     }
     const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6 };
@@ -113,16 +99,16 @@ export default function NewOrderScreen() {
     setError(null);
     const hasPrescription = photos.length > 0 || cart.records.length > 0;
     if (!hasPrescription && items.trim().length === 0 && cart.lines.length === 0) {
-      setError('Add medicines, a prescription photo, or type what you need.');
+      setError(t('home.errEmpty'));
       return;
     }
     if (cart.needsPrescription && !hasPrescription) {
       const names = cart.lines.filter((l) => l.medicine?.rx_required).map((l) => l.name).join(', ');
-      setError(`A prescription is needed for ${names}. Take a photo or pick a saved one.`);
+      setError(t('home.errRx', { names }));
       return;
     }
     if (fulfilment === 'delivery' && address.trim().length < 8) {
-      setError('Please enter a delivery address.');
+      setError(t('home.errAddress'));
       return;
     }
     setBusy(true);
@@ -148,7 +134,7 @@ export default function NewOrderScreen() {
       setNote('');
       router.push({ pathname: '/order/[id]', params: { id: order.id } });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+      setError(e instanceof Error ? e.message : t('somethingWrong'));
     } finally {
       setBusy(false);
     }
@@ -164,62 +150,44 @@ export default function NewOrderScreen() {
           <ThemedText style={[styles.wordmark, { color: theme.primary }]}>.</ThemedText>
         </ThemedText>
         <View style={{ flexDirection: 'row', gap: Spacing.two }}>
-          <IconButton icon="search" label="Search medicines" onPress={() => router.navigate('/medicines')} />
-          <IconButton label="Account" onPress={() => router.push('/account')}>
+          <IconButton icon="search" label={t('home.searchA11y')} onPress={() => router.navigate('/medicines')} />
+          <IconButton label={t('hdr.account')} onPress={() => router.push('/account')}>
             <ThemedText type="smallBold">{(profile?.name ?? '?').trim().slice(0, 1).toUpperCase()}</ThemedText>
           </IconButton>
         </View>
       </View>
 
       {live ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push({ pathname: '/order/[id]', params: { id: live.id } })}>
-          <Card tone="accent" style={{ borderRadius: Radius.xl, padding: 20, gap: 14 }}>
-            <View style={styles.spread}>
-              <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>
-                Order #{live.order_no} · live
-              </ThemedText>
-              <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>
-                {live.fulfilment === 'delivery' ? 'Delivery' : 'Pickup'}
-              </ThemedText>
-            </View>
-            <ThemedText type="hero" style={{ color: theme.onPrimary, fontSize: 34, lineHeight: 36 }}>
-              {LIVE_TITLE[live.status] ?? 'In progress'}
-            </ThemedText>
-            <View style={{ flexDirection: 'row', gap: 6 }}>
-              {[1, 2, 3, 4].map((n) => (
-                <View
-                  key={n}
-                  style={[styles.step, { backgroundColor: n <= (LIVE_STEP[live.status] ?? 1) ? theme.onPrimary : 'rgba(15,16,18,0.2)' }]}
-                />
-              ))}
-            </View>
-            <ThemedText type="small" style={{ color: theme.onPrimary }}>
-              {liveSummary(live)}
-            </ThemedText>
-          </Card>
-        </Pressable>
+        <Appear>
+          <LiveOrderCard order={live} />
+        </Appear>
       ) : (
         <View style={{ gap: 4 }}>
           <ThemedText type="small" themeColor="textSecondary">
-            Namaste{profile?.name ? `, ${profile.name.split(' ')[0]}` : ''}
+            {profile?.name ? t('home.greetName', { name: profile.name.split(' ')[0] }) : t('home.greet')}
           </ThemedText>
-          <ThemedText type="title">What do you need today?</ThemedText>
+          <ThemedText type="title">{t('home.question')}</ThemedText>
         </View>
       )}
 
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Tile light icon="camera-outline" title="Scan Rx" onPress={() => addPhoto('camera')} />
-        <Tile icon="search-outline" title="Find medicine" onPress={() => router.navigate('/medicines')} />
+        <Appear index={1} style={{ flex: 1 }}>
+          <Tile light icon="scan" title={t('home.scanRx')} onPress={() => addPhoto('camera')} />
+        </Appear>
+        <Appear index={2} style={{ flex: 1 }}>
+          <Tile icon="search" title={t('home.findMedicine')} onPress={() => router.navigate('/medicines')} />
+        </Appear>
       </View>
 
       {lowStock.length > 0 ? (
         <View style={{ gap: Spacing.two }}>
           <View style={styles.spread}>
-            <ThemedText type="subtitle">Running low</ThemedText>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Icon name="alert-circle" size={20} color={theme.warning} />
+              <ThemedText type="subtitle">{t('home.runningLow')}</ThemedText>
+            </View>
             <Pressable accessibilityRole="link" onPress={() => router.navigate('/reminders')}>
-              <ThemedText type="linkPrimary">All refills</ThemedText>
+              <ThemedText type="linkPrimary">{t('home.allRefills')}</ThemedText>
             </Pressable>
           </View>
           <Card style={{ paddingVertical: 4, gap: 0 }}>
@@ -235,12 +203,13 @@ export default function NewOrderScreen() {
                       {r.medicine_name}
                     </ThemedText>
                     <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 12 }}>
-                      {left} day{left === 1 ? '' : 's'} left
+                      {t('home.daysLeft', { count: left })}
                     </ThemedText>
                   </View>
                   <Meter fraction={left / 30} low={low} />
                   <Button
-                    title="Refill"
+                    title={t('home.refill')}
+                    icon="refresh"
                     variant={low ? 'primary' : 'secondary'}
                     onPress={() => refill(r)}
                     style={{ minHeight: 36, paddingHorizontal: 14 }}
@@ -252,73 +221,83 @@ export default function NewOrderScreen() {
         </View>
       ) : null}
 
-      <ThemedText type="subtitle" style={{ marginTop: Spacing.two }}>
-        Your order
-      </ThemedText>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: Spacing.two }}>
+        <Icon name="bag-handle" size={22} color={theme.primary} />
+        <ThemedText type="subtitle">{t('home.yourOrder')}</ThemedText>
+      </View>
 
       <Card>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <ThemedText type="subtitle">Medicines</ThemedText>
-          <Button title="Add" icon="add" variant="ghost" onPress={() => router.navigate('/medicines')} style={{ minHeight: 36, paddingHorizontal: 8 }} />
-        </View>
+        <SectionTitle
+          icon="medkit"
+          title={t('home.medicines')}
+          right={
+            <Button
+              title={t('add')}
+              icon="add"
+              variant="ghost"
+              onPress={() => router.navigate('/medicines')}
+              style={{ minHeight: 36, paddingHorizontal: 8 }}
+            />
+          }
+        />
         {cart.lines.length === 0 ? (
           <ThemedText type="small" themeColor="textSecondary">
-            Search by brand or salt, or just send a prescription below.
+            {t('home.cartEmpty')}
           </ThemedText>
         ) : (
           cart.lines.map((l) => {
             const price = l.medicine ? medicinePrice(l.medicine) : null;
             return (
-              <View key={l.key} style={styles.line}>
+              <Appear key={l.key} style={styles.line}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <View style={{ flexDirection: 'row', gap: Spacing.two, alignItems: 'center', flexWrap: 'wrap' }}>
                     <ThemedText type="smallBold">{l.name}</ThemedText>
                     {l.medicine?.rx_required ? <Badge label="Rx" tone="rx" /> : null}
                   </View>
                   <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-                    {[l.medicine?.pack_size, price != null ? `${formatRupees(price)} each` : null].filter(Boolean).join(' · ')}
+                    {[l.medicine?.pack_size, price != null ? t('home.each', { price: formatRupees(price) }) : null].filter(Boolean).join(' · ')}
                   </ThemedText>
                 </View>
                 <Stepper value={l.qty} onChange={(q) => cart.setQty(l.key, q)} />
-              </View>
+              </Appear>
             );
           })
         )}
         {cart.lines.length > 0 && cart.lines.some((l) => l.medicine) ? (
           <ThemedText type="small" themeColor="textSecondary">
-            Estimated{' '}
-            {formatRupees(cart.lines.reduce((sum, l) => sum + (l.medicine ? (medicinePrice(l.medicine) ?? 0) * l.qty : 0), 0))}
-            . The pharmacist confirms the final price.
+            {t('home.estimate', {
+              amount: formatRupees(cart.lines.reduce((sum, l) => sum + (l.medicine ? (medicinePrice(l.medicine) ?? 0) * l.qty : 0), 0)),
+            })}
           </ThemedText>
         ) : null}
       </Card>
 
       {closed ? (
         <Card tone="warn">
-          <ThemedText type="smallBold">Online ordering is paused right now.</ThemedText>
+          <ThemedText type="smallBold">{t('home.paused')}</ThemedText>
           <Button
-            title="Message us on WhatsApp"
+            title={t('home.messageWa')}
+            icon="logo-whatsapp"
             variant="secondary"
-            onPress={() => openWhatsApp(settings?.store_phone ?? BRAND.pharmacyPhone, 'Hello, I want to order medicines.')}
+            onPress={() => openWhatsApp(settings?.store_phone ?? BRAND.pharmacyPhone, t('home.waText'))}
           />
         </Card>
       ) : null}
 
       <Card>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two, flexWrap: 'wrap' }}>
-          <ThemedText type="subtitle">Prescription</ThemedText>
-          {cart.needsPrescription ? <Badge label="Needed for Rx items" tone="rx" /> : null}
-        </View>
+        <SectionTitle icon="document-text" title={t('home.prescription')} />
+        {cart.needsPrescription ? <Badge label={t('home.neededForRx')} tone="rx" /> : null}
         {savedRx.length > 0 ? (
           <View style={{ gap: Spacing.one }}>
             <ThemedText type="small" themeColor="textSecondary">
-              Use a saved prescription
+              {t('home.useSaved')}
             </ThemedText>
             <View style={styles.photoRow}>
               {savedRx.slice(0, 6).map((r) => (
                 <Chip
                   key={r.id}
                   label={`${r.title}${r.record_date ? ` · ${formatDate(r.record_date)}` : ''}`}
+                  icon="document-attach-outline"
                   selected={cart.records.some((x) => x.id === r.id)}
                   onPress={() => cart.toggleRecord(r)}
                 />
@@ -331,7 +310,7 @@ export default function NewOrderScreen() {
             <View key={p.uri} style={styles.thumbWrap}>
               <Image source={{ uri: p.uri }} style={[styles.thumb, { borderColor: theme.border }]} contentFit="cover" />
               <Pressable
-                accessibilityLabel={`Remove photo ${i + 1}`}
+                accessibilityLabel={t('removePhoto', { n: i + 1 })}
                 onPress={() => setPhotos((prev) => prev.filter((x) => x.uri !== p.uri))}
                 style={[styles.remove, { backgroundColor: theme.danger }]}>
                 <ThemedText style={styles.removeText}>×</ThemedText>
@@ -341,13 +320,13 @@ export default function NewOrderScreen() {
         </View>
         {photos.length < MAX_PHOTOS ? (
           <View style={styles.row}>
-            <Button title="Camera" icon="camera-outline" variant="secondary" onPress={() => addPhoto('camera')} style={{ flex: 1 }} />
-            <Button title="Gallery" icon="images-outline" variant="secondary" onPress={() => addPhoto('library')} style={{ flex: 1 }} />
+            <Button title={t('camera')} icon="camera-outline" variant="secondary" onPress={() => addPhoto('camera')} style={{ flex: 1 }} />
+            <Button title={t('gallery')} icon="images-outline" variant="secondary" onPress={() => addPhoto('library')} style={{ flex: 1 }} />
           </View>
         ) : null}
         <Field
-          label="Anything else? Type it"
-          placeholder={'e.g.\nDolo 650 – 1 strip\nPan 40 – 2 strips'}
+          label={t('home.typeIt')}
+          placeholder={t('home.typePh')}
           value={items}
           onChangeText={setItems}
           multiline
@@ -355,45 +334,51 @@ export default function NewOrderScreen() {
       </Card>
 
       <Card>
-        <ThemedText type="subtitle">Pickup or delivery</ThemedText>
+        <SectionTitle icon="navigate" title={t('home.pickupOrDelivery')} />
         <Segmented
           options={[
-            { value: 'pickup', label: 'Pickup at store' },
-            { value: 'delivery', label: 'Home delivery' },
+            { value: 'pickup', label: t('home.pickupAtStore'), icon: 'storefront-outline' },
+            { value: 'delivery', label: t('home.homeDelivery'), icon: 'bicycle-outline' },
           ]}
           value={fulfilment}
           onChange={setFulfilment}
         />
         {fulfilment === 'delivery' ? (
-          <Field label="Delivery address" value={address} onChangeText={setAddress} multiline placeholder="Flat, building, street, area" />
+          <Field
+            label={t('profile.address')}
+            value={address}
+            onChangeText={setAddress}
+            multiline
+            placeholder={t('profile.addressPh')}
+          />
         ) : (
           <ThemedText type="small" themeColor="textSecondary">
             {BRAND.pharmacyAddress}
-            {settings?.store_hours ? `\nOpen ${settings.store_hours}` : ''}
+            {settings?.store_hours ? `\n${t('home.open', { hours: settings.store_hours })}` : ''}
           </ThemedText>
         )}
       </Card>
 
       <Card>
-        <ThemedText type="subtitle">Payment</ThemedText>
+        <SectionTitle icon="wallet" title={t('home.payment')} />
         <Segmented
           options={[
-            { value: 'upi', label: 'UPI' },
-            { value: 'cash', label: fulfilment === 'delivery' ? 'Cash on delivery' : 'Pay at store' },
+            { value: 'upi', label: 'UPI', icon: 'phone-portrait-outline' },
+            { value: 'cash', label: t(fulfilment === 'delivery' ? 'home.cod' : 'home.payAtStore'), icon: 'cash-outline' },
           ]}
           value={payment}
           onChange={setPayment}
         />
         <ThemedText type="small" themeColor="textSecondary">
           {payment === 'upi'
-            ? 'You pay by GPay, PhonePe, Paytm or any UPI app after the pharmacist confirms the price.'
-            : 'Pay in cash when you collect or receive your medicines.'}
+            ? t('home.upiHint')
+            : t('home.cashHint')}
         </ThemedText>
-        <Field label="Note for pharmacist (optional)" value={note} onChangeText={setNote} placeholder="Brand preference, quantity, timing…" />
+        <Field label={t('home.noteLabel')} value={note} onChangeText={setNote} placeholder={t('home.notePh')} />
       </Card>
 
       <ErrorText>{error}</ErrorText>
-      <MainAction title="Send order" onPress={placeOrder} loading={busy} disabled={!!closed} />
+      <MainAction title={t('home.send')} onPress={placeOrder} loading={busy} disabled={!!closed} />
     </Screen>
   );
 }

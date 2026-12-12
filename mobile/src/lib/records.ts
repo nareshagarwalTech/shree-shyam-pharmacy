@@ -1,13 +1,12 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 
+import { currentLocale, translate } from '@/lib/i18n';
 import { supabase, type HealthRecord, type RecordKind } from '@/lib/supabase';
 
-export const RECORD_KIND_LABEL: Record<RecordKind, string> = {
-  prescription: 'Prescription',
-  lab_report: 'Lab report',
-  other: 'Other',
-};
+export function recordKindLabel(kind: RecordKind): string {
+  return translate(`kind.${kind}`);
+}
 
 export function useHealthRecords(kind?: RecordKind) {
   const [records, setRecords] = useState<HealthRecord[]>([]);
@@ -54,5 +53,5 @@ export function parseDateInput(s: string): string | null {
 
 export function formatDate(iso: string | null): string {
   if (!iso) return '';
-  return new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return new Date(`${iso}T00:00:00`).toLocaleDateString(currentLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
 }

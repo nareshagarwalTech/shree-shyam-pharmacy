@@ -5,16 +5,18 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Badge, Button, Card, ErrorText, Screen } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, ErrorText, Icon, Screen } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useCart } from '@/lib/cart';
 import { isPdf, signedPrescriptionUrls } from '@/lib/prescriptions';
-import { formatDate, RECORD_KIND_LABEL } from '@/lib/records';
+import { formatDate, recordKindLabel } from '@/lib/records';
 import { PRESCRIPTION_BUCKET, supabase, type HealthRecord } from '@/lib/supabase';
+import { useT } from '@/lib/i18n';
 
 export default function RecordDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const t = useT();
   const theme = useTheme();
   const { records: attached, toggleRecord } = useCart();
   const [record, setRecord] = useState<HealthRecord | null>(null);
@@ -50,7 +52,7 @@ export default function RecordDetailScreen() {
   if (!record) {
     return (
       <Screen tabs={false}>
-        <ThemedText>This record was removed.</ThemedText>
+        <EmptyState icon="trash-outline" title={t('rec.removed')} />
       </Screen>
     );
   }
@@ -75,7 +77,7 @@ export default function RecordDetailScreen() {
   return (
     <Screen tabs={false}>
       <View style={{ gap: Spacing.one }}>
-        <Badge label={RECORD_KIND_LABEL[record.kind]} tone="muted" />
+        <Badge label={recordKindLabel(record.kind)} tone="muted" />
         <ThemedText type="title">{record.title}</ThemedText>
         <ThemedText themeColor="textSecondary">
           {[record.provider, formatDate(record.record_date)].filter(Boolean).join(' · ')}
@@ -85,14 +87,18 @@ export default function RecordDetailScreen() {
 
       {record.kind === 'prescription' ? (
         <Card tone="hint">
-          <ThemedText type="smallBold" themeColor="primaryText">
-            Need these medicines again?
-          </ThemedText>
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            <Icon name="repeat" size={18} color={theme.primary} />
+            <ThemedText type="smallBold" themeColor="primaryText" style={{ flex: 1 }}>
+              {t('rec.needAgain')}
+            </ThemedText>
+          </View>
           <ThemedText type="small" themeColor="primaryText">
-            Attach this prescription to a new order. No need to photograph it again.
+            {t('rec.needAgainHint')}
           </ThemedText>
           <Button
-            title={isAttached ? 'Attached. Review order' : 'Order with this prescription'}
+            title={t(isAttached ? 'rec.attached' : 'rec.orderWith')}
+            icon={isAttached ? 'checkmark' : 'cart'}
             onPress={() => {
               if (!isAttached) toggleRecord(record);
               router.navigate('/');
@@ -109,13 +115,11 @@ export default function RecordDetailScreen() {
               accessibilityRole="link"
               onPress={() => Linking.openURL(u)}
               style={[styles.pdf, { borderColor: theme.border, backgroundColor: theme.backgroundElement }]}>
-              <ThemedText type="smallBold" themeColor="danger">
-                PDF
-              </ThemedText>
-              <ThemedText type="small">Open file {i + 1}</ThemedText>
+              <Icon name="document" size={26} color={theme.danger} />
+              <ThemedText type="small">{t('rec.openFile', { n: i + 1 })}</ThemedText>
             </Pressable>
           ) : (
-            <Pressable key={u} accessibilityRole="link" accessibilityLabel={`Open page ${i + 1}`} onPress={() => Linking.openURL(u)}>
+            <Pressable key={u} accessibilityRole="link" accessibilityLabel={t('rec.openPage', { n: i + 1 })} onPress={() => Linking.openURL(u)}>
               <Image source={{ uri: u }} style={[styles.image, { borderColor: theme.border }]} contentFit="cover" />
             </Pressable>
           ),
@@ -125,14 +129,14 @@ export default function RecordDetailScreen() {
       <ErrorText>{error}</ErrorText>
       {confirmDelete ? (
         <Card style={{ borderColor: theme.danger }}>
-          <ThemedText type="smallBold">Delete this record and its files?</ThemedText>
+          <ThemedText type="smallBold">{t('rec.confirmDelete')}</ThemedText>
           <View style={{ flexDirection: 'row', gap: Spacing.two }}>
-            <Button title="Delete" variant="danger" loading={busy} onPress={remove} style={{ flex: 1 }} />
-            <Button title="Keep" variant="secondary" onPress={() => setConfirmDelete(false)} style={{ flex: 1 }} />
+            <Button title={t('delete')} icon="trash-outline" variant="danger" loading={busy} onPress={remove} style={{ flex: 1 }} />
+            <Button title={t('keep')} variant="secondary" onPress={() => setConfirmDelete(false)} style={{ flex: 1 }} />
           </View>
         </Card>
       ) : (
-        <Button title="Delete record" variant="danger" onPress={() => setConfirmDelete(true)} />
+        <Button title={t('rec.delete')} icon="trash-outline" variant="danger" onPress={() => setConfirmDelete(true)} />
       )}
     </Screen>
   );

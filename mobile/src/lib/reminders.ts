@@ -1,6 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 
+import { translate, type TKey } from '@/lib/i18n';
 import { syncReminderNotifications } from '@/lib/notifications';
 import { supabase, type Reminder } from '@/lib/supabase';
 
@@ -61,7 +62,10 @@ export function formatTime(hhmm: string): string {
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${suffix}`;
 }
 
-export const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** Short weekday name; 1 = Sunday … 7 = Saturday, as stored. */
+export function weekdayLabel(day: number): string {
+  return translate(`wd.${day - 1}` as TKey);
+}
 
 export function useReminders() {
   const [reminders, setReminders] = useState<Reminder[]>([]);

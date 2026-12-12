@@ -2,14 +2,17 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, ErrorText, Field, Screen } from '@/components/ui';
+import { Appear, Button, Card, ErrorText, Field, MainAction, Screen, SectionTitle } from '@/components/ui';
+import { LanguageSwitch } from '@/components/language-switch';
 import { BRAND } from '@/config/brand';
 import { Spacing, Type } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { toIndianE164 } from '@/lib/format';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { useT } from '@/lib/i18n';
 
 export default function SignInScreen() {
+  const t = useT();
   const { loading: authLoading } = useAuth();
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
@@ -21,7 +24,7 @@ export default function SignInScreen() {
     setError(null);
     const e164 = toIndianE164(phone);
     if (!e164) {
-      setError('Enter a valid 10-digit Indian mobile number.');
+      setError(t('signin.invalid'));
       return;
     }
     setBusy(true);
@@ -44,16 +47,20 @@ export default function SignInScreen() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Screen tabs={false}>
-        <View style={styles.hero}>
+        <View style={styles.top}>
+          <View style={{ flex: 1 }} />
+          <LanguageSwitch />
+        </View>
+        <Appear style={styles.hero}>
           <ThemedText style={styles.logo}>
             {BRAND.displayName.toLowerCase()}
             <ThemedText style={[styles.logo, { color: BRAND.primaryColor }]}>.</ThemedText>
           </ThemedText>
           <ThemedText type="title" style={{ fontSize: 34, lineHeight: 38 }}>
-            Medicines,{'\n'}sorted.
+            {t('signin.hero')}
           </ThemedText>
-          <ThemedText themeColor="textSecondary">{BRAND.tagline}</ThemedText>
-        </View>
+          <ThemedText themeColor="textSecondary">{t('tagline', { pharmacy: BRAND.pharmacyName })}</ThemedText>
+        </Appear>
 
         {!isSupabaseConfigured ? (
           <Card>
@@ -66,12 +73,12 @@ export default function SignInScreen() {
         <Card>
           {!sentTo ? (
             <>
-              <ThemedText type="subtitle">Sign in with your phone</ThemedText>
+              <SectionTitle icon="phone-portrait" title={t('signin.title')} />
               <ThemedText type="small" themeColor="textSecondary">
-                We&apos;ll text you a 6-digit code. Use the number you give the pharmacy so we can find your past bills.
+                {t('signin.hint')}
               </ThemedText>
               <Field
-                label="Mobile number"
+                label={t('signin.mobile')}
                 placeholder="98765 43210"
                 keyboardType="phone-pad"
                 autoComplete="tel"
@@ -82,16 +89,16 @@ export default function SignInScreen() {
                 onSubmitEditing={sendOtp}
               />
               <ErrorText>{error}</ErrorText>
-              <Button title="Send code" onPress={sendOtp} loading={busy} />
+              <MainAction title={t('signin.send')} onPress={sendOtp} loading={busy} />
             </>
           ) : (
             <>
-              <ThemedText type="subtitle">Enter the code</ThemedText>
+              <SectionTitle icon="keypad" title={t('signin.enterCode')} />
               <ThemedText type="small" themeColor="textSecondary">
-                Sent to {sentTo.replace('+91', '+91 ')}
+                {t('signin.sentTo', { phone: sentTo.replace('+91', '+91 ') })}
               </ThemedText>
               <Field
-                label="6-digit code"
+                label={t('signin.codeLabel')}
                 placeholder="123456"
                 keyboardType="number-pad"
                 autoComplete="sms-otp"
@@ -102,9 +109,9 @@ export default function SignInScreen() {
                 onSubmitEditing={verifyOtp}
               />
               <ErrorText>{error}</ErrorText>
-              <Button title="Verify and continue" onPress={verifyOtp} loading={busy || authLoading} disabled={otp.length < 6} />
+              <MainAction title={t('signin.verify')} onPress={verifyOtp} loading={busy || authLoading} disabled={otp.length < 6} />
               <Button
-                title="Change number"
+                title={t('signin.change')}
                 variant="secondary"
                 onPress={() => {
                   setSentTo(null);
@@ -121,6 +128,7 @@ export default function SignInScreen() {
 }
 
 const styles = StyleSheet.create({
-  hero: { gap: Spacing.three, paddingTop: Spacing.six, paddingBottom: Spacing.three },
+  top: { flexDirection: 'row', alignItems: 'center' },
+  hero: { gap: Spacing.three, paddingTop: Spacing.four, paddingBottom: Spacing.three },
   logo: { fontFamily: Type.display, fontSize: 40, lineHeight: 46, letterSpacing: -1 },
 });

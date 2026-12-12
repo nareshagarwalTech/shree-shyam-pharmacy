@@ -4,16 +4,18 @@ import { ActivityIndicator, Platform, StyleSheet, TextInput, View } from 'react-
 import { CartBar } from '@/components/cart-bar';
 import { MedicineRow } from '@/components/medicine-row';
 import { ThemedText } from '@/components/themed-text';
-import { Card, Chip, ErrorText, Heading, Icon, Screen } from '@/components/ui';
+import { Appear, Chip, EmptyState, ErrorText, Heading, Icon, Screen } from '@/components/ui';
 import { Radius, Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useCart } from '@/lib/cart';
 import { useMedicineSearch } from '@/lib/medicines';
+import { useT } from '@/lib/i18n';
 
 const SUGGESTIONS = ['Paracetamol', 'Pantoprazole', 'Cetirizine', 'Metformin', 'Thyroxine', 'Vitamin'];
 
 export default function MedicinesScreen() {
   const theme = useTheme();
+  const t = useT();
   const [query, setQuery] = useState('');
   const { results, loading, error } = useMedicineSearch(query);
   const { lines, add } = useCart();
@@ -21,12 +23,12 @@ export default function MedicinesScreen() {
 
   return (
     <Screen>
-      <Heading kicker="Brand or salt" title="Search" />
+      <Heading kicker={t('search.kicker')} title={t('search.title')} />
       <View style={[styles.search, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
         <Icon name="search" color={theme.textSecondary} />
         <TextInput
-          accessibilityLabel="Search medicines"
-          placeholder="Search by brand or salt, e.g. Dolo or paracetamol"
+          accessibilityLabel={t('home.searchA11y')}
+          placeholder={t('search.placeholder')}
           placeholderTextColor="#6B6E75"
           selectionColor={theme.primary}
           value={query}
@@ -42,34 +44,26 @@ export default function MedicinesScreen() {
       {query.trim().length < 2 ? (
         <View style={{ gap: Spacing.two }}>
           <ThemedText type="small" themeColor="textSecondary">
-            Popular searches
+            {t('search.popular')}
           </ThemedText>
           <View style={styles.chips}>
             {SUGGESTIONS.map((s) => (
-              <Chip key={s} label={s} onPress={() => setQuery(s)} />
+              <Chip key={s} label={s} icon="trending-up" onPress={() => setQuery(s)} />
             ))}
           </View>
-          <Card>
-            <ThemedText type="smallBold">Can&apos;t find it?</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              Type it on the Order tab or attach your prescription. The pharmacist will source it for you.
-            </ThemedText>
-          </Card>
+          <EmptyState icon="help-buoy" title={t('search.cantFind')} body={t('search.cantFindHint')} />
         </View>
       ) : null}
 
       <ErrorText>{error}</ErrorText>
       {!loading && query.trim().length >= 2 && results.length === 0 && !error ? (
-        <Card>
-          <ThemedText>No matches for “{query.trim()}”.</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            Try the salt name, or add it as a typed item on the Order tab.
-          </ThemedText>
-        </Card>
+        <EmptyState icon="search-outline" title={t('search.noMatches', { q: query.trim() })} body={t('search.noMatchesHint')} />
       ) : null}
 
-      {results.map((m) => (
-        <MedicineRow key={m.id} medicine={m} inCart={inCart.has(m.id)} onAdd={() => add(m)} />
+      {results.map((m, i) => (
+        <Appear key={m.id} index={i}>
+          <MedicineRow medicine={m} inCart={inCart.has(m.id)} onAdd={() => add(m)} />
+        </Appear>
       ))}
 
       <CartBar />

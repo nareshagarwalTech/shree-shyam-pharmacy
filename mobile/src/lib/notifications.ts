@@ -3,6 +3,7 @@ import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { BRAND } from '@/config/brand';
+import { translate } from '@/lib/i18n';
 import type { Reminder } from '@/lib/supabase';
 
 /**
@@ -67,7 +68,7 @@ export async function syncReminderNotifications(reminders: Reminder[]): Promise<
     for (const t of r.times) {
       const [hour, minute] = t.split(':').map(Number);
       const content = {
-        title: 'Time for your medicine',
+        title: translate('notif.doseTitle'),
         body,
         data: { kind: 'dose', reminderId: r.id } satisfies ReminderNotificationData,
       };
@@ -90,8 +91,8 @@ export async function syncReminderNotifications(reminders: Reminder[]): Promise<
     if (alertAt && alertAt.getTime() > Date.now()) {
       await Notifications.scheduleNotificationAsync({
         content: {
-          title: `${r.medicine_name} is running low`,
-          body: `Tap to reorder from ${BRAND.pharmacyName}.`,
+          title: translate('notif.lowTitle', { name: r.medicine_name }),
+          body: translate('notif.lowBody', { pharmacy: BRAND.pharmacyName }),
           data: {
             kind: 'refill',
             reminderId: r.id,

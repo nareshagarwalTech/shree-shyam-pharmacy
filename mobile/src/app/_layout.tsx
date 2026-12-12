@@ -1,4 +1,16 @@
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from '@expo-google-fonts/inter';
+import {
+  NotoSansDevanagari_400Regular,
+  NotoSansDevanagari_500Medium,
+  NotoSansDevanagari_600SemiBold,
+  NotoSansDevanagari_700Bold,
+} from '@expo-google-fonts/noto-sans-devanagari';
+import {
+  NotoSansTelugu_400Regular,
+  NotoSansTelugu_500Medium,
+  NotoSansTelugu_600SemiBold,
+  NotoSansTelugu_700Bold,
+} from '@expo-google-fonts/noto-sans-telugu';
 import { SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
 import { DarkTheme, router, Stack, ThemeProvider } from 'expo-router';
 import { useFonts } from 'expo-font';
@@ -9,6 +21,8 @@ import { useEffect } from 'react';
 import { Colors, Type } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { CartProvider, useCart } from '@/lib/cart';
+import { I18nProvider, scriptFont, useI18n } from '@/lib/i18n';
+import { LanguagePicker } from '@/components/language-picker';
 import { fetchMedicine } from '@/lib/medicines';
 import { addRefillTapListener } from '@/lib/notifications';
 
@@ -37,12 +51,21 @@ function RootNavigator() {
     Inter_400Regular,
     Inter_500Medium,
     Inter_600SemiBold,
+    NotoSansDevanagari_400Regular,
+    NotoSansDevanagari_500Medium,
+    NotoSansDevanagari_600SemiBold,
+    NotoSansDevanagari_700Bold,
+    NotoSansTelugu_400Regular,
+    NotoSansTelugu_500Medium,
+    NotoSansTelugu_600SemiBold,
+    NotoSansTelugu_700Bold,
   });
+  const { t, lang, chosen, ready: langReady } = useI18n();
   const fontsReady = fontsLoaded || !!fontError;
 
   useEffect(() => {
-    if (initialized && fontsReady) SplashScreen.hideAsync();
-  }, [initialized, fontsReady]);
+    if (initialized && fontsReady && langReady) SplashScreen.hideAsync();
+  }, [initialized, fontsReady, langReady]);
 
   // Tapping a "running low" notification puts the medicine in the cart.
   useEffect(() => {
@@ -54,7 +77,9 @@ function RootNavigator() {
     return () => sub.remove();
   }, [add]);
 
-  if (!initialized || !fontsReady) return null;
+  if (!initialized || !fontsReady || !langReady) return null;
+  // First launch on this device: pick a language before anything else.
+  if (!chosen) return <LanguagePicker />;
 
   // While a fresh sign-in is still loading the profile, stay on sign-in
   // instead of flashing the profile setup screen.
@@ -69,7 +94,7 @@ function RootNavigator() {
         headerTintColor: kit.text,
         headerStyle: { backgroundColor: kit.background },
         headerShadowVisible: false,
-        headerTitleStyle: { fontFamily: Type.display, fontSize: 18 },
+        headerTitleStyle: { fontFamily: scriptFont(Type.display, lang), fontSize: 18 },
         contentStyle: { backgroundColor: kit.background },
       }}>
       <Stack.Protected guard={signedOut}>
@@ -80,13 +105,13 @@ function RootNavigator() {
       </Stack.Protected>
       <Stack.Protected guard={ready}>
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="order/[id]" options={{ headerShown: true, title: 'Order details', headerBackTitle: 'Back' }} />
-        <Stack.Screen name="edit-profile" options={{ headerShown: true, title: 'Your details', presentation: 'modal' }} />
-        <Stack.Screen name="account" options={{ headerShown: true, title: 'Account', headerBackTitle: 'Back' }} />
-        <Stack.Screen name="medicine/[id]" options={{ headerShown: true, title: 'Medicine', headerBackTitle: 'Back' }} />
-        <Stack.Screen name="record/new" options={{ headerShown: true, title: 'Add to health locker', presentation: 'modal' }} />
-        <Stack.Screen name="record/[id]" options={{ headerShown: true, title: 'Saved record', headerBackTitle: 'Back' }} />
-        <Stack.Screen name="reminder/[id]" options={{ headerShown: true, title: 'Medicine reminder', presentation: 'modal' }} />
+        <Stack.Screen name="order/[id]" options={{ headerShown: true, title: t('hdr.orderDetails'), headerBackTitle: t('hdr.back') }} />
+        <Stack.Screen name="edit-profile" options={{ headerShown: true, title: t('hdr.yourDetails'), presentation: 'modal' }} />
+        <Stack.Screen name="account" options={{ headerShown: true, title: t('hdr.account'), headerBackTitle: t('hdr.back') }} />
+        <Stack.Screen name="medicine/[id]" options={{ headerShown: true, title: t('hdr.medicine'), headerBackTitle: t('hdr.back') }} />
+        <Stack.Screen name="record/new" options={{ headerShown: true, title: t('hdr.addToLocker'), presentation: 'modal' }} />
+        <Stack.Screen name="record/[id]" options={{ headerShown: true, title: t('hdr.savedRecord'), headerBackTitle: t('hdr.back') }} />
+        <Stack.Screen name="reminder/[id]" options={{ headerShown: true, title: t('hdr.reminder'), presentation: 'modal' }} />
       </Stack.Protected>
     </Stack>
   );
@@ -96,11 +121,13 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={theme}>
       <StatusBar style="light" />
-      <AuthProvider>
-        <CartProvider>
-          <RootNavigator />
-        </CartProvider>
-      </AuthProvider>
+      <I18nProvider>
+        <AuthProvider>
+          <CartProvider>
+            <RootNavigator />
+          </CartProvider>
+        </AuthProvider>
+      </I18nProvider>
     </ThemeProvider>
   );
 }

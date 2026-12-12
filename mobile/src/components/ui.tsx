@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ComponentProps, ReactNode } from 'react';
+import { useEffect, type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -12,11 +12,115 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from 'react-native';
+import Animated, {
+  FadeInDown,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { MaxContentWidth, Radius, Spacing, TabBarSpace, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { scriptFont, useI18n } from '@/lib/i18n';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+/** Pressable that springs down a little while pressed. */
+export function PressScale({
+  children,
+  style,
+  scaleTo = 0.96,
+  disabled,
+  ...props
+}: Omit<ComponentProps<typeof Pressable>, 'style' | 'children'> & {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+  scaleTo?: number;
+}) {
+  const scale = useSharedValue(1);
+  const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  return (
+    <AnimatedPressable
+      {...props}
+      disabled={disabled}
+      onPressIn={(e) => {
+        scale.set(withSpring(scaleTo, { damping: 18, stiffness: 320 }));
+        props.onPressIn?.(e);
+      }}
+      onPressOut={(e) => {
+        scale.set(withSpring(1, { damping: 14, stiffness: 260 }));
+        props.onPressOut?.(e);
+      }}
+      style={[style, animated]}>
+      {children}
+    </AnimatedPressable>
+  );
+}
+
+/** Fades and lifts a list item in, staggered by its position. */
+export function Appear({ index = 0, children, style }: { index?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const reduced = useReducedMotion();
+  return (
+    <Animated.View
+      entering={reduced ? undefined : FadeInDown.delay(Math.min(index, 8) * 50).duration(360)}
+      style={style}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/** Lime icon disc + heading, used at the top of each card. */
+export function SectionTitle({ icon, title, right }: { icon: IconName; title: string; right?: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <View style={[styles.sectionIcon, { backgroundColor: theme.primarySoft, borderColor: theme.primaryBorder }]}>
+        <Icon name={icon} size={17} color={theme.primary} />
+      </View>
+      <ThemedText type="subtitle" style={{ flex: 1, fontSize: 18 }}>
+        {title}
+      </ThemedText>
+      {right}
+    </View>
+  );
+}
+
+/** Big icon, a line of text and an optional action, for empty lists. */
+export function EmptyState({
+  icon,
+  title,
+  body,
+  action,
+}: {
+  icon: IconName;
+  title: string;
+  body?: string;
+  action?: ReactNode;
+}) {
+  const theme = useTheme();
+  return (
+    <Appear>
+      <Card style={{ alignItems: 'center', paddingVertical: Spacing.four, gap: Spacing.two }}>
+        <View style={[styles.emptyIcon, { backgroundColor: theme.primary }]}>
+          <Icon name={icon} size={30} color={theme.onPrimary} />
+        </View>
+        <ThemedText type="subtitle" style={{ textAlign: 'center' }}>
+          {title}
+        </ThemedText>
+        {body ? (
+          <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
+            {body}
+          </ThemedText>
+        ) : null}
+        {action ? <View style={{ alignSelf: 'stretch', marginTop: Spacing.one }}>{action}</View> : null}
+      </Card>
+    </Appear>
+  );
+}
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -125,24 +229,20 @@ export function Button({
   }[variant];
   const inactive = disabled || loading;
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       onPress={onPress}
       disabled={inactive}
-      style={({ pressed }) => [
-        styles.button,
-        { backgroundColor: look.bg, borderColor: look.border, opacity: inactive ? 0.45 : pressed ? 0.8 : 1 },
-        style,
-      ]}>
+      style={[styles.button, { backgroundColor: look.bg, borderColor: look.border, opacity: inactive ? 0.45 : 1 }, style]}>
       {loading ? (
         <ActivityIndicator color={look.fg} />
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           {icon ? <Icon name={icon} size={18} color={look.fg} /> : null}
-          <ThemedText style={{ color: look.fg, fontFamily: Type.bodyBold, fontSize: 15 }}>{title}</ThemedText>
+          <ThemedText style={{ color: look.fg, fontFamily: Type.bodyBold, fontSize: 15, lineHeight: 20 }}>{title}</ThemedText>
         </View>
       )}
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -161,20 +261,20 @@ export function MainAction({
   const theme = useTheme();
   const inactive = disabled || loading;
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityLabel={title}
       onPress={onPress}
       disabled={inactive}
-      style={({ pressed }) => [
-        styles.mainAction,
-        { backgroundColor: theme.primary, opacity: inactive ? 0.45 : pressed ? 0.85 : 1 },
-      ]}>
-      <ThemedText style={{ color: theme.onPrimary, fontFamily: Type.display, fontSize: 19 }}>{title}</ThemedText>
+      scaleTo={0.97}
+      style={[styles.mainAction, { backgroundColor: theme.primary, opacity: inactive ? 0.45 : 1 }]}>
+      <ThemedText style={{ color: theme.onPrimary, fontFamily: Type.display, fontSize: 19, lineHeight: 24, flex: 1 }} numberOfLines={1}>
+        {title}
+      </ThemedText>
       <View style={[styles.mainActionDisc, { backgroundColor: theme.onPrimary }]}>
         {loading ? <ActivityIndicator color={theme.primary} /> : <Icon name="arrow-forward" size={22} color={theme.primary} />}
       </View>
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -192,13 +292,14 @@ export function IconButton({
 }) {
   const theme = useTheme();
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
+      scaleTo={0.9}
       style={[styles.iconButton, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
       {children ?? (icon ? <Icon name={icon} /> : null)}
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -217,24 +318,28 @@ export function Tile({
   const theme = useTheme();
   const fg = light ? theme.onInverse : theme.text;
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [
+      style={[
         styles.tile,
         light
           ? { backgroundColor: theme.inverse, borderColor: theme.inverse }
           : { backgroundColor: theme.backgroundElement, borderColor: theme.border },
-        { opacity: pressed ? 0.85 : 1 },
       ]}>
-      <Icon name={icon} size={26} color={fg} />
-      <ThemedText style={{ color: fg, fontFamily: Type.display, fontSize: 17 }}>{title}</ThemedText>
-    </Pressable>
+      <View style={[styles.tileIcon, { backgroundColor: light ? theme.onInverse : theme.primary }]}>
+        <Icon name={icon} size={22} color={light ? theme.primary : theme.onPrimary} />
+      </View>
+      <ThemedText style={{ color: fg, fontFamily: Type.display, fontSize: 17 }} numberOfLines={2}>
+        {title}
+      </ThemedText>
+    </PressScale>
   );
 }
 
 export function Field({ label, hint, ...props }: TextInputProps & { label: string; hint?: string }) {
   const theme = useTheme();
+  const { lang } = useI18n();
   return (
     <View style={{ gap: 6 }}>
       <ThemedText type="small" themeColor="textSecondary">
@@ -252,6 +357,7 @@ export function Field({ label, hint, ...props }: TextInputProps & { label: strin
             borderColor: theme.border,
             minHeight: props.multiline ? 96 : 52,
             textAlignVertical: props.multiline ? 'top' : 'center',
+            fontFamily: scriptFont(Type.body, lang),
           },
           props.style,
         ]}
@@ -270,7 +376,7 @@ export function Segmented<T extends string>({
   value,
   onChange,
 }: {
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; icon?: IconName }[];
   value: T;
   onChange: (v: T) => void;
 }) {
@@ -280,7 +386,7 @@ export function Segmented<T extends string>({
       {options.map((o) => {
         const active = o.value === value;
         return (
-          <Pressable
+          <PressScale
             key={o.value}
             accessibilityRole="button"
             accessibilityState={{ selected: active }}
@@ -293,10 +399,13 @@ export function Segmented<T extends string>({
                 borderWidth: active ? 2 : 1,
               },
             ]}>
-            <ThemedText type="smallBold" style={{ color: active ? theme.text : theme.textSecondary, fontSize: 15 }}>
+            {o.icon ? <Icon name={o.icon} size={20} color={active ? theme.primary : theme.textSecondary} /> : null}
+            <ThemedText
+              type="smallBold"
+              style={{ color: active ? theme.text : theme.textSecondary, fontSize: 14, textAlign: 'center' }}>
               {o.label}
             </ThemedText>
-          </Pressable>
+          </PressScale>
         );
       })}
     </View>
@@ -316,17 +425,20 @@ export function Chip({
   label,
   selected,
   onPress,
+  icon,
 }: {
   label: string;
   selected?: boolean;
   onPress?: () => void;
+  icon?: IconName;
 }) {
   const theme = useTheme();
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityState={{ selected: !!selected }}
       onPress={onPress}
+      scaleTo={0.93}
       style={[
         styles.chip,
         {
@@ -334,10 +446,13 @@ export function Chip({
           borderColor: selected ? theme.primary : theme.border,
         },
       ]}>
-      <ThemedText type="smallBold" style={{ color: selected ? theme.onPrimary : theme.text }}>
-        {label}
-      </ThemedText>
-    </Pressable>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        {icon ? <Icon name={selected ? 'checkmark' : icon} size={15} color={selected ? theme.onPrimary : theme.textSecondary} /> : null}
+        <ThemedText type="smallBold" style={{ color: selected ? theme.onPrimary : theme.text }}>
+          {label}
+        </ThemedText>
+      </View>
+    </PressScale>
   );
 }
 
@@ -379,9 +494,14 @@ export function Stepper({ value, onChange }: { value: number; onChange: (v: numb
 export function Meter({ fraction, low }: { fraction: number; low?: boolean }) {
   const theme = useTheme();
   const pct = Math.max(0.06, Math.min(1, fraction));
+  const width = useSharedValue(0);
+  useEffect(() => {
+    width.set(withTiming(pct * 100, { duration: 700 }));
+  }, [pct, width]);
+  const animated = useAnimatedStyle(() => ({ width: `${width.value}%` }));
   return (
     <View style={[styles.meter, { backgroundColor: theme.border }]}>
-      <View style={[styles.meter, { width: `${pct * 100}%`, backgroundColor: low ? theme.warning : theme.primary }]} />
+      <Animated.View style={[styles.meter, { backgroundColor: low ? theme.warning : theme.primary }, animated]} />
     </View>
   );
 }
@@ -415,10 +535,14 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   },
   mainActionDisc: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  sectionIcon: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  emptyIcon: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  tileIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   iconButton: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   tile: {
     flex: 1,
-    height: 104,
+    minHeight: 112,
+    gap: Spacing.two,
     borderRadius: Radius.lg,
     borderWidth: 1,
     padding: Spacing.three,
@@ -433,7 +557,7 @@ const styles = StyleSheet.create({
     fontFamily: Type.body,
   },
   segment: { flexDirection: 'row', gap: Spacing.two },
-  segmentItem: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 52, borderRadius: Radius.md },
+  segmentItem: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 56, borderRadius: Radius.md, paddingVertical: 8, paddingHorizontal: 6, gap: 4 },
   chip: { borderWidth: 1, borderRadius: Radius.pill, paddingHorizontal: 14, minHeight: 36, justifyContent: 'center' },
   badge: { alignSelf: 'flex-start', borderRadius: 6, paddingHorizontal: 7, paddingVertical: 1 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: Radius.pill, padding: 3 },

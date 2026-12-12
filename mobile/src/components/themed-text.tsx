@@ -1,7 +1,8 @@
-import { StyleSheet, Text, type TextProps } from 'react-native';
+import { StyleSheet, Text, type TextProps, type TextStyle } from 'react-native';
 
 import { ThemeColor, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { scriptFont, useI18n, type Lang } from '@/lib/i18n';
 
 export type ThemedTextProps = TextProps & {
   type?: 'default' | 'hero' | 'title' | 'small' | 'smallBold' | 'subtitle' | 'label' | 'link' | 'linkPrimary' | 'code';
@@ -10,8 +11,25 @@ export type ThemedTextProps = TextProps & {
 
 export function ThemedText({ style, type = 'default', themeColor, ...rest }: ThemedTextProps) {
   const theme = useTheme();
+  const { lang } = useI18n();
   const linkColor = type === 'linkPrimary' ? { color: theme.primary } : null;
-  return <Text style={[{ color: theme[themeColor ?? 'text'] }, styles[type], linkColor, style]} {...rest} />;
+  const merged = (StyleSheet.flatten([{ color: theme[themeColor ?? 'text'] }, styles[type], linkColor, style]) ?? {}) as TextStyle;
+  return <Text style={forScript(merged, lang)} {...rest} />;
+}
+
+/**
+ * Devanagari and Telugu need their own font, taller lines and no negative
+ * letter spacing (which breaks joined letters).
+ */
+export function forScript(style: TextStyle, lang: Lang): TextStyle {
+  if (lang === 'en') return style;
+  return {
+    ...style,
+    fontFamily: scriptFont(style.fontFamily, lang),
+    letterSpacing: style.letterSpacing && style.letterSpacing < 0 ? 0 : style.letterSpacing,
+    lineHeight: style.lineHeight ? Math.round(style.lineHeight * 1.25) : undefined,
+    textTransform: 'none',
+  };
 }
 
 const styles = StyleSheet.create({

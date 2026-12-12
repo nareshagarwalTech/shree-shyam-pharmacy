@@ -3,19 +3,21 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, Chip, ErrorText, Field, Screen } from '@/components/ui';
+import { Button, Card, Chip, ErrorText, Field, MainAction, Screen, SectionTitle, type IconName } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useMedicineSearch } from '@/lib/medicines';
 import { ensureNotificationPermission } from '@/lib/notifications';
-import { formatTime, WEEKDAY_LABELS } from '@/lib/reminders';
+import { formatTime, weekdayLabel } from '@/lib/reminders';
+import { type TKey } from '@/lib/i18n';
 import { supabase, type Medicine, type Reminder } from '@/lib/supabase';
+import { useT } from '@/lib/i18n';
 
-const PRESETS = [
-  { label: 'Morning', time: '08:00' },
-  { label: 'Afternoon', time: '14:00' },
-  { label: 'Evening', time: '19:00' },
-  { label: 'Night', time: '21:30' },
+const PRESETS: { label: TKey; time: string; icon: IconName }[] = [
+  { label: 'rem.morning', time: '08:00', icon: 'sunny-outline' },
+  { label: 'rem.afternoon', time: '14:00', icon: 'partly-sunny-outline' },
+  { label: 'rem.evening', time: '19:00', icon: 'cloudy-night-outline' },
+  { label: 'rem.night', time: '21:30', icon: 'moon-outline' },
 ];
 
 function validTime(s: string): string | null {
@@ -29,6 +31,7 @@ function validTime(s: string): string | null {
 
 export default function ReminderEditScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const t = useT();
   const isNew = id === 'new';
   const theme = useTheme();
   const [loading, setLoading] = useState(!isNew);
@@ -79,12 +82,12 @@ export default function ReminderEditScreen() {
 
   async function save() {
     setError(null);
-    if (!name.trim()) return setError('Enter the medicine name.');
-    if (times.length === 0) return setError('Pick at least one time.');
+    if (!name.trim()) return setError(t('rem.errName'));
+    if (times.length === 0) return setError(t('rem.errTime'));
     const left = unitsLeft.trim() ? Number(unitsLeft) : null;
     const per = Number(perDose);
-    if (left != null && (!Number.isFinite(left) || left < 0)) return setError('Tablets left must be a number.');
-    if (!Number.isFinite(per) || per <= 0) return setError('Tablets per dose must be more than 0.');
+    if (left != null && (!Number.isFinite(left) || left < 0)) return setError(t('rem.errLeft'));
+    if (!Number.isFinite(per) || per <= 0) return setError(t('rem.errPer'));
     setBusy(true);
     const row = {
       medicine_name: name.trim(),
@@ -124,11 +127,11 @@ export default function ReminderEditScreen() {
     <Screen tabs={false}>
       <Card>
         <Field
-          label="Medicine"
-          placeholder="Start typing, e.g. Thyronorm"
+          label={t('rem.medicine')}
+          placeholder={t('rem.medicinePh')}
           value={name}
-          onChangeText={(t) => {
-            setName(t);
+          onChangeText={(text) => {
+            setName(text);
             setMedicineId(null);
             setShowSuggest(true);
           }}
@@ -145,46 +148,47 @@ export default function ReminderEditScreen() {
             ))}
           </View>
         ) : null}
-        <Field label="How to take it" placeholder="e.g. 1 tablet before breakfast" value={dose} onChangeText={setDose} />
+        <Field label={t('rem.how')} placeholder={t('rem.howPh')} value={dose} onChangeText={setDose} />
       </Card>
 
       <Card>
-        <ThemedText type="smallBold">When</ThemedText>
+        <SectionTitle icon="time" title={t('rem.when')} />
         <View style={styles.chips}>
           {PRESETS.map((p) => (
-            <Chip key={p.time} label={`${p.label} ${formatTime(p.time)}`} selected={times.includes(p.time)} onPress={() => toggleTime(p.time)} />
+            <Chip key={p.time} icon={p.icon} label={`${t(p.label)} ${formatTime(p.time)}`} selected={times.includes(p.time)} onPress={() => toggleTime(p.time)} />
           ))}
           {times
-            .filter((t) => !PRESETS.some((p) => p.time === t))
-            .map((t) => (
-              <Chip key={t} label={`${formatTime(t)} ×`} selected onPress={() => toggleTime(t)} />
+              .filter((x) => !PRESETS.some((p) => p.time === x))
+            .map((x) => (
+              <Chip key={x} label={`${formatTime(x)} ×`} selected onPress={() => toggleTime(x)} />
             ))}
         </View>
         <View style={{ flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-end' }}>
           <View style={{ flex: 1 }}>
-            <Field label="Other time" placeholder="HH:MM, e.g. 16:30" value={customTime} onChangeText={setCustomTime} keyboardType="numbers-and-punctuation" />
+            <Field label={t('rem.otherTime')} placeholder={t('rem.otherTimePh')} value={customTime} onChangeText={setCustomTime} keyboardType="numbers-and-punctuation" />
           </View>
           <Button
-            title="Add"
+            title={t('add')}
+            icon="add"
             variant="secondary"
             onPress={() => {
-              const t = validTime(customTime);
-              if (!t) return setError('Enter the time as HH:MM, 24-hour.');
-              if (times.length >= 6) return setError('Up to 6 times a day.');
+              const parsed = validTime(customTime);
+              if (!parsed) return setError(t('rem.errFormat'));
+              if (times.length >= 6) return setError(t('rem.errMax'));
               setError(null);
-              if (!times.includes(t)) setTimes([...times, t].sort());
+              if (!times.includes(parsed)) setTimes([...times, parsed].sort());
               setCustomTime('');
             }}
             style={{ minHeight: 48 }}
           />
         </View>
-        <ThemedText type="smallBold">Days</ThemedText>
+        <SectionTitle icon="calendar" title={t('rem.days')} />
         <View style={styles.chips}>
-          <Chip label="Every day" selected={weekdays.length === 0} onPress={() => setWeekdays([])} />
-          {WEEKDAY_LABELS.map((d, i) => (
+          <Chip label={t('ref.everyDay')} selected={weekdays.length === 0} onPress={() => setWeekdays([])} />
+          {[1, 2, 3, 4, 5, 6, 7].map((d, i) => (
             <Chip
               key={d}
-              label={d}
+              label={weekdayLabel(d)}
               selected={weekdays.includes(i + 1)}
               onPress={() =>
                 setWeekdays((prev) => (prev.includes(i + 1) ? prev.filter((x) => x !== i + 1) : [...prev, i + 1].sort()))
@@ -195,23 +199,23 @@ export default function ReminderEditScreen() {
       </Card>
 
       <Card>
-        <ThemedText type="smallBold">Refill alert</ThemedText>
+        <SectionTitle icon="notifications" title={t('rem.refillAlert')} />
         <ThemedText type="small" themeColor="textSecondary">
-          Tell us how many you have and we&apos;ll remind you 3 days before you run out.
+          {t('rem.refillHint')}
         </ThemedText>
         <View style={{ flexDirection: 'row', gap: Spacing.two }}>
           <View style={{ flex: 1 }}>
-            <Field label="Tablets left" placeholder="e.g. 30" keyboardType="number-pad" value={unitsLeft} onChangeText={setUnitsLeft} />
+            <Field label={t('rem.left')} placeholder={t('rem.leftPh')} keyboardType="number-pad" value={unitsLeft} onChangeText={setUnitsLeft} />
           </View>
           <View style={{ flex: 1 }}>
-            <Field label="Per dose" keyboardType="decimal-pad" value={perDose} onChangeText={setPerDose} />
+            <Field label={t('rem.perDose')} keyboardType="decimal-pad" value={perDose} onChangeText={setPerDose} />
           </View>
         </View>
       </Card>
 
       <ErrorText>{error}</ErrorText>
-      <Button title={isNew ? 'Save reminder' : 'Save changes'} onPress={save} loading={busy} />
-      {!isNew ? <Button title="Delete reminder" variant="danger" onPress={remove} disabled={busy} /> : null}
+      <MainAction title={t(isNew ? 'rem.save' : 'rem.saveChanges')} onPress={save} loading={busy} />
+      {!isNew ? <Button title={t('rem.delete')} icon="trash-outline" variant="danger" onPress={remove} disabled={busy} /> : null}
     </Screen>
   );
 }

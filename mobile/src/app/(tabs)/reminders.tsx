@@ -3,17 +3,27 @@ import { Platform, StyleSheet, Switch, View } from 'react-native';
 import { useEffect, useState } from 'react';
 
 import { ThemedText } from '@/components/themed-text';
-import { Badge, Button, Card, ErrorText, Heading, Screen } from '@/components/ui';
+import { Appear, Badge, Button, Card, EmptyState, ErrorText, Heading, Icon, Screen, SectionTitle, type IconName } from '@/components/ui';
 import { Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useCart } from '@/lib/cart';
 import { fetchMedicine } from '@/lib/medicines';
 import { ensureNotificationPermission } from '@/lib/notifications';
-import { daysLeft, dosesFor, formatTime, needsRefill, useReminders, WEEKDAY_LABELS } from '@/lib/reminders';
+import { daysLeft, dosesFor, formatTime, needsRefill, useReminders, weekdayLabel } from '@/lib/reminders';
 import { supabase, type Reminder } from '@/lib/supabase';
+import { useT } from '@/lib/i18n';
+
+function timeIcon(hhmm: string): IconName {
+  const h = Number(hhmm.slice(0, 2));
+  if (h < 12) return 'sunny';
+  if (h < 17) return 'partly-sunny';
+  if (h < 20) return 'cloudy-night';
+  return 'moon';
+}
 
 export default function RemindersScreen() {
   const theme = useTheme();
+  const t = useT();
   const { reminders, loading, error, reload } = useReminders();
   const { add } = useCart();
   const [notifOk, setNotifOk] = useState<boolean | null>(null);
@@ -41,11 +51,11 @@ export default function RemindersScreen() {
   return (
     <Screen onRefresh={reload} refreshing={loading && reminders.length > 0}>
       <Heading
-        kicker="Doses and refills"
-        title="Refills"
+        kicker={t('ref.kicker')}
+        title={t('tab.refills')}
         right={
           <Button
-            title="Add"
+            title={t('add')}
             icon="add"
             onPress={() => router.push({ pathname: '/reminder/[id]', params: { id: 'new' } })}
             style={{ minHeight: 44 }}
@@ -55,44 +65,55 @@ export default function RemindersScreen() {
 
       {notifOk === false ? (
         <Card tone="warn">
-          <ThemedText type="smallBold">Notifications are off</ThemedText>
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            <Icon name="notifications-off" size={18} color={theme.warning} />
+            <ThemedText type="smallBold">{t('ref.notifOff')}</ThemedText>
+          </View>
           <ThemedText type="small" themeColor="textSecondary">
-            Turn on notifications for this app in your phone&apos;s Settings so we can remind you.
+            {t('ref.notifOffHint')}
           </ThemedText>
         </Card>
       ) : null}
 
-      {refills.map((r) => (
-        <Card key={`refill-${r.id}`} tone="warn" style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
+      {refills.map((r, i) => (
+        <Appear key={`refill-${r.id}`} index={i}>
+        <Card tone="warn" style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
+          <View style={[styles.warnIcon, { backgroundColor: theme.warning }]}>
+            <Icon name="alert" size={20} color={theme.onPrimary} />
+          </View>
           <View style={{ flex: 1 }}>
             <ThemedText type="label" themeColor="warning">
-              Running low
+              {t('home.runningLow')}
             </ThemedText>
             <ThemedText type="subtitle">{r.medicine_name}</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
-              Runs out in {daysLeft(r, now)} day{daysLeft(r, now) === 1 ? '' : 's'}
+              {t('ref.runsOut', { days: t('days', { count: daysLeft(r, now) ?? 0 }) })}
             </ThemedText>
           </View>
-          <Button title="Reorder" onPress={() => reorder(r)} />
+          <Button title={t('reorder')} icon="cart" onPress={() => reorder(r)} />
         </Card>
+        </Appear>
       ))}
 
       <ErrorText>{error}</ErrorText>
 
       {reminders.length > 0 ? (
         <Card>
-          <ThemedText type="subtitle">Today</ThemedText>
+          <SectionTitle icon="today" title={t('ref.today')} />
           {doses.length === 0 ? (
             <ThemedText type="small" themeColor="textSecondary">
-              Nothing scheduled today.
+              {t('ref.nothingToday')}
             </ThemedText>
           ) : (
             doses.map((d) => {
               const past = d.time < nowHHMM;
               return (
                 <View key={`${d.reminder.id}-${d.time}`} style={styles.dose}>
+                  <View style={[styles.doseIcon, { backgroundColor: past ? theme.backgroundSelected : theme.primarySoft }]}>
+                    <Icon name={timeIcon(d.time)} size={16} color={past ? theme.textSecondary : theme.primary} />
+                  </View>
                   <ThemedText
-                    style={{ width: 84, fontFamily: Type.display, fontSize: 17, color: past ? theme.textSecondary : theme.primary }}>
+                    style={{ width: 80, fontFamily: Type.display, fontSize: 17, color: past ? theme.textSecondary : theme.primary }}>
                     {formatTime(d.time)}
                   </ThemedText>
                   <View style={{ flex: 1 }}>
@@ -111,23 +132,25 @@ export default function RemindersScreen() {
       ) : null}
 
       {!loading && reminders.length === 0 ? (
-        <Card>
-          <ThemedText type="smallBold">Never miss a dose</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            Add your medicines and we&apos;ll remind you at the right time, and tell you before you run out.
-          </ThemedText>
-          <Button
-            title="Add a reminder"
-            variant="secondary"
-            onPress={() => router.push({ pathname: '/reminder/[id]', params: { id: 'new' } })}
-          />
-        </Card>
+        <EmptyState
+          icon="alarm"
+          title={t('ref.neverMiss')}
+          body={t('ref.neverMissHint')}
+          action={
+            <Button
+              title={t('ref.addReminder')}
+              icon="add"
+              onPress={() => router.push({ pathname: '/reminder/[id]', params: { id: 'new' } })}
+            />
+          }
+        />
       ) : null}
 
-      {reminders.map((r) => {
+      {reminders.map((r, i) => {
         const left = daysLeft(r, now);
         return (
-          <Card key={r.id}>
+          <Appear key={r.id} index={i}>
+          <Card>
             <View style={styles.row}>
               <View style={{ flex: 1, gap: 2 }}>
                 <ThemedText type="subtitle" style={{ fontSize: 18 }}>
@@ -135,14 +158,14 @@ export default function RemindersScreen() {
                 </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
                   {r.times.map(formatTime).join(', ')} ·{' '}
-                  {r.weekdays?.length ? r.weekdays.map((d) => WEEKDAY_LABELS[d - 1]).join(' ') : 'Every day'}
+                  {r.weekdays?.length ? r.weekdays.map(weekdayLabel).join(' ') : t('ref.everyDay')}
                 </ThemedText>
                 {left != null ? (
-                  <Badge label={`About ${left} day${left === 1 ? '' : 's'} left`} tone={left <= r.refill_alert_days ? 'warn' : 'ok'} />
+                  <Badge label={t('ref.aboutLeft', { days: t('days', { count: left }) })} tone={left <= r.refill_alert_days ? 'warn' : 'ok'} />
                 ) : null}
               </View>
               <Switch
-                accessibilityLabel={`Reminders for ${r.medicine_name}`}
+                accessibilityLabel={t('ref.remindersFor', { name: r.medicine_name })}
                 value={r.active}
                 onValueChange={(v) => toggle(r, v)}
                 trackColor={{ true: theme.primary, false: theme.borderStrong }}
@@ -151,14 +174,22 @@ export default function RemindersScreen() {
             </View>
             <View style={{ flexDirection: 'row', gap: Spacing.two }}>
               <Button
-                title="Edit"
+                title={t('edit')}
+                icon="create-outline"
                 variant="secondary"
                 onPress={() => router.push({ pathname: '/reminder/[id]', params: { id: r.id } })}
                 style={{ flex: 1, minHeight: 40 }}
               />
-              <Button title="Reorder" variant="secondary" onPress={() => reorder(r)} style={{ flex: 1, minHeight: 40 }} />
+              <Button
+                title={t('reorder')}
+                icon="cart-outline"
+                variant="secondary"
+                onPress={() => reorder(r)}
+                style={{ flex: 1, minHeight: 40 }}
+              />
             </View>
           </Card>
+          </Appear>
         );
       })}
     </Screen>
@@ -166,6 +197,8 @@ export default function RemindersScreen() {
 }
 
 const styles = StyleSheet.create({
-  dose: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two, paddingVertical: 4 },
+  dose: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two + 2, paddingVertical: 6 },
+  doseIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  warnIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
 });
