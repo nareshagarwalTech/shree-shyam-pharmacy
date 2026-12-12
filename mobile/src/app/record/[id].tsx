@@ -5,11 +5,12 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Badge, Button, Card, EmptyState, ErrorText, Icon, Screen } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, ErrorText, Icon, Screen, SectionTitle } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useCart } from '@/lib/cart';
 import { isPdf, signedPrescriptionUrls } from '@/lib/prescriptions';
+import { canShareFiles, shareRecordFile } from '@/lib/share';
 import { formatDate, recordKindLabel } from '@/lib/records';
 import { PRESCRIPTION_BUCKET, supabase, type HealthRecord } from '@/lib/supabase';
 import { useT } from '@/lib/i18n';
@@ -25,6 +26,7 @@ export default function RecordDetailScreen() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -125,6 +127,43 @@ export default function RecordDetailScreen() {
           ),
         )}
       </View>
+
+      <Card>
+        <SectionTitle icon="share-social" title={t('share.title')} />
+        <ThemedText type="small" themeColor="textSecondary">
+          {t('share.recordHint')}
+        </ThemedText>
+        <Button
+          title={t('share.createLink')}
+          icon="link"
+          onPress={() => router.push({ pathname: '/share/new', params: { ids: record.id } })}
+        />
+        {canShareFiles && record.file_paths.length > 0 ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two }}>
+            {record.file_paths.map((p, i) => (
+              <Button
+                key={p}
+                title={record.file_paths.length === 1 ? t('share.sendFile') : t('share.sendFileN', { n: i + 1 })}
+                icon="paper-plane-outline"
+                variant="secondary"
+                loading={sharing === p}
+                style={{ flexGrow: 1 }}
+                onPress={async () => {
+                  setSharing(p);
+                  setError(null);
+                  try {
+                    await shareRecordFile(p, record.title);
+                  } catch (e) {
+                    setError(e instanceof Error ? e.message : t('somethingWrong'));
+                  } finally {
+                    setSharing(null);
+                  }
+                }}
+              />
+            ))}
+          </View>
+        ) : null}
+      </Card>
 
       <ErrorText>{error}</ErrorText>
       {confirmDelete ? (

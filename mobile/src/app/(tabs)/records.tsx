@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Appear, Badge, Button, Card, Chip, EmptyState, ErrorText, Heading, Icon, PressScale, Screen, type IconName } from '@/components/ui';
+import { Appear, Badge, Button, Card, Chip, EmptyState, ErrorText, Heading, Icon, IconButton, PressScale, Screen, type IconName } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDate, recordKindLabel, useHealthRecords } from '@/lib/records';
@@ -29,7 +29,12 @@ export default function RecordsScreen() {
       <Heading
         kicker={t('locker.kicker')}
         title={t('tab.locker')}
-        right={<Button title={t('add')} icon="add" onPress={() => router.push('/record/new')} style={{ minHeight: 44 }} />}
+        right={
+          <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+            <IconButton icon="link" label={t('hdr.shareLinks')} onPress={() => router.push('/share')} />
+            <Button title={t('add')} icon="add" onPress={() => router.push('/record/new')} style={{ minHeight: 44 }} />
+          </View>
+        }
       />
       <ThemedText type="small" themeColor="textSecondary">
         {t('locker.intro')}

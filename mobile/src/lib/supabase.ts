@@ -203,3 +203,20 @@ export type CouponCheck =
       /** Likely discount on the cart's listed prices, or null if it can't be priced yet. */
       estimate: number | null;
     };
+
+// Migration 032 ---------------------------------------------------------------
+
+/** Row from app_my_share_links(). */
+export interface ShareLink {
+  id: string;
+  token: string;
+  record_ids: string[];
+  label: string | null;
+  has_pin: boolean;
+  expires_at: string;
+  revoked_at: string | null;
+  open_count: number;
+  last_opened_at: string | null;
+  created_at: string;
+  record_titles: string[];
+}
