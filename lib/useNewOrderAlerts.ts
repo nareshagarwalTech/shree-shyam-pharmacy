@@ -7,7 +7,7 @@ import type { AppOrderWithFiles } from '@/lib/supabase';
 const SOUND_KEY = 'onlineOrders.sound';
 
 /** A short two-note chime from the Web Audio API (no sound file to ship). */
-function chime() {
+export function chime() {
   try {
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctx) return;

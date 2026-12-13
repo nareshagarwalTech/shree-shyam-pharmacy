@@ -151,3 +151,30 @@ export async function pushOrderUpdate(
     console.error('Order push failed', e);
   }
 }
+
+const CHAT_TITLE: Record<Lang, string> = {
+  en: 'Reply from the pharmacy',
+  hi: 'फ़ार्मेसी का जवाब',
+  te: 'ఫార్మసీ నుండి జవాబు',
+};
+const CHAT_PHOTO: Record<Lang, string> = { en: 'Sent a photo', hi: 'फ़ोटो भेजी', te: 'ఫోటో పంపారు' };
+
+/** Tells the customer the pharmacy replied in chat (if order updates are on). Never throws. */
+export async function pushChatReply(db: SupabaseClient, userId: string, body: string | null): Promise<void> {
+  try {
+    const { data: customer } = await db.from('app_customers').select('notify_orders').eq('id', userId).maybeSingle();
+    if (!customer?.notify_orders) return;
+    const { data: tokens } = await db.from('app_push_tokens').select('token, lang').eq('user_id', userId);
+    if (!tokens?.length) return;
+    await sendPush(
+      db,
+      tokens.map((t) => {
+        const lang = ((t.lang as Lang) ?? 'en') in CHAT_TITLE ? ((t.lang as Lang) ?? 'en') : 'en';
+        const text = body ? (body.length > 140 ? `${body.slice(0, 137)}…` : body) : CHAT_PHOTO[lang];
+        return { to: t.token, title: CHAT_TITLE[lang], body: text, data: { kind: 'chat' }, channelId: 'orders' };
+      }),
+    );
+  } catch (e) {
+    console.error('Chat push failed', e);
+  }
+}

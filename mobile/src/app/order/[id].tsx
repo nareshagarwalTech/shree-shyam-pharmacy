@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
@@ -243,6 +243,11 @@ export default function OrderDetailScreen() {
 
       <ErrorText>{error}</ErrorText>
 
+      <Button
+        title={t('chat.askOrder')}
+        icon="chatbubbles-outline"
+        onPress={() => router.push({ pathname: '/chat', params: { order: order.id, orderNo: String(order.order_no) } })}
+      />
       <Button
         title={t('order.askWa')}
         icon="logo-whatsapp"

@@ -12,6 +12,7 @@ import {
   IndianRupee,
   MapPin,
   MessageSquare,
+  MessagesSquare,
   RefreshCw,
   Search,
   Settings,
@@ -104,7 +105,10 @@ export default function OnlineOrdersPage() {
   const [loaded, setLoaded] = useState(false);
   const [tab, setTab] = useState<Tab>('active');
   const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // ?order=<id> opens that order (links from App Messages).
+  const [selectedId, setSelectedId] = useState<string | null>(() =>
+    typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('order'),
+  );
   const [showSettings, setShowSettings] = useState(false);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
@@ -436,6 +440,11 @@ function OrderDetail({
             ) : null}
           </div>
           {order.contact_phone ? <PhoneLink phone={order.contact_phone} /> : null}
+          {order.user_id ? (
+            <a href={`/dashboard/messages?user=${order.user_id}`} className="inline-flex items-center gap-1 text-emerald-700 hover:underline">
+              <MessagesSquare className="w-4 h-4" /> Chat in app
+            </a>
+          ) : null}
           {order.delivery_address ? (
             <div className="flex gap-1 text-gray-600"><MapPin className="w-4 h-4 shrink-0 mt-0.5" /> {order.delivery_address}</div>
           ) : null}

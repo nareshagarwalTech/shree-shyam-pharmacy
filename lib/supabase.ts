@@ -695,3 +695,32 @@ export interface AppSettings {
   points_counter_bills: boolean;
   updated_at: string;
 }
+
+/** Customer-app chat message (migration 038). */
+export interface AppMessage {
+  id: string;
+  user_id: string;
+  sender: 'customer' | 'staff';
+  body: string | null;
+  photo_paths: string[];
+  order_id: string | null;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface AppMessageWithPhotos extends AppMessage {
+  photo_urls: string[];
+}
+
+/** Staff inbox row (view app_message_threads, migration 038). */
+export interface AppMessageThread {
+  user_id: string;
+  name: string | null;
+  phone: string;
+  last_body: string | null;
+  last_photos: number;
+  last_sender: 'customer' | 'staff';
+  last_at: string;
+  unread: number;
+  orders: number;
+}

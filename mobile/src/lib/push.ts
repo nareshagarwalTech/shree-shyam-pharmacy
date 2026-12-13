@@ -19,7 +19,7 @@ import { supabase } from '@/lib/supabase';
 
 const supported = (Platform.OS === 'ios' || Platform.OS === 'android') && Device.isDevice;
 
-export type PushData = { kind: 'offer'; offerId: string } | { kind: 'order'; orderId: string };
+export type PushData = { kind: 'offer'; offerId: string } | { kind: 'order'; orderId: string } | { kind: 'chat' };
 
 let lastToken: string | null = null;
 

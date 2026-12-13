@@ -42,6 +42,7 @@ import { daysLeft, needsRefill, useReminders } from '@/lib/reminders';
 import { formatDate, useHealthRecords } from '@/lib/records';
 import { uploadPrescriptions, type PickedImage } from '@/lib/prescriptions';
 import { useAppSettings } from '@/lib/settings';
+import { useUnreadReplies } from '@/lib/chat';
 import { supabase, type AppOrder, type Fulfilment, type PaymentMethod, type Reminder } from '@/lib/supabase';
 import { openWhatsApp } from '@/lib/whatsapp';
 
@@ -49,6 +50,7 @@ const MAX_PHOTOS = 4;
 
 export default function NewOrderScreen() {
   const theme = useTheme();
+  const unreadReplies = useUnreadReplies();
   const t = useT();
   const { session, profile } = useAuth();
   const settings = useAppSettings();
@@ -173,6 +175,10 @@ export default function NewOrderScreen() {
         </ThemedText>
         <View style={{ flexDirection: 'row', gap: Spacing.two }}>
           <IconButton icon="search" label={t('home.searchA11y')} onPress={() => router.navigate('/medicines')} />
+          <IconButton label={t('chat.open')} onPress={() => router.push('/chat')}>
+            <Icon name="chatbubbles-outline" />
+            {unreadReplies > 0 ? <View style={[styles.dot, { backgroundColor: theme.primary, borderColor: theme.background }]} /> : null}
+          </IconButton>
           <IconButton label={t('hdr.account')} onPress={() => router.push('/account')}>
             <ThemedText type="smallBold">{(profile?.name ?? '?').trim().slice(0, 1).toUpperCase()}</ThemedText>
           </IconButton>
@@ -448,6 +454,7 @@ export default function NewOrderScreen() {
 }
 
 const styles = StyleSheet.create({
+  dot: { position: 'absolute', top: 8, right: 8, width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
   row: { flexDirection: 'row', gap: Spacing.two },
   line: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: 4 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

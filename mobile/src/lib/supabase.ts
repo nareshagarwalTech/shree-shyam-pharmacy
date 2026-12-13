@@ -315,3 +315,15 @@ export interface DoseLog {
   status: 'taken' | 'skipped';
   logged_at: string;
 }
+
+/** In-app chat message (migration 038). */
+export interface ChatMessage {
+  id: string;
+  user_id: string;
+  sender: 'customer' | 'staff';
+  body: string | null;
+  photo_paths: string[];
+  order_id: string | null;
+  read_at: string | null;
+  created_at: string;
+}

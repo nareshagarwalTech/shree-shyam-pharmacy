@@ -99,6 +99,7 @@ function RootNavigator() {
   useEffect(() => {
     const sub = addPushTapListener((data) => {
       if (data.kind === 'order') router.push({ pathname: '/order/[id]', params: { id: data.orderId } });
+      else if (data.kind === 'chat') router.push('/chat');
       else router.push('/offers');
     });
     return () => sub.remove();
@@ -142,6 +143,7 @@ function RootNavigator() {
         <Stack.Screen name="share/index" options={{ headerShown: true, title: t('hdr.shareLinks'), headerBackTitle: t('hdr.back') }} />
         <Stack.Screen name="family" options={{ headerShown: true, title: t('fam.title'), headerBackTitle: t('hdr.back') }} />
         <Stack.Screen name="offers" options={{ headerShown: true, title: t('hdr.offers'), headerBackTitle: t('hdr.back') }} />
+        <Stack.Screen name="chat" options={{ headerShown: true, title: t('hdr.chat'), headerBackTitle: t('hdr.back') }} />
         <Stack.Screen name="points" options={{ headerShown: true, title: t('hdr.points'), headerBackTitle: t('hdr.back') }} />
         <Stack.Screen name="reminder/[id]" options={{ headerShown: true, title: t('hdr.reminder'), presentation: 'modal' }} />
       </Stack.Protected>

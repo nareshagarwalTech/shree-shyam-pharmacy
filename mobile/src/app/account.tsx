@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
@@ -77,12 +78,20 @@ export default function AccountScreen() {
               {BRAND.pharmacyAddress}
             </ThemedText>
           </View>
-          <Button
-            title={t('account.chat')}
-            icon="logo-whatsapp"
-            variant="secondary"
-            onPress={() => openWhatsApp(BRAND.pharmacyPhone, t('account.waText'))}
-          />
+          <Button title={t('chat.open')} icon="chatbubbles-outline" onPress={() => router.push('/chat')} />
+          <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+            <View style={{ flex: 1 }}>
+              <Button
+                title={t('chat.whatsapp')}
+                icon="logo-whatsapp"
+                variant="secondary"
+                onPress={() => openWhatsApp(BRAND.pharmacyPhone, t('account.waText'))}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button title={t('chat.call')} icon="call-outline" variant="secondary" onPress={() => Linking.openURL(`tel:+${BRAND.pharmacyPhone}`)} />
+            </View>
+          </View>
         </Card>
       </Appear>
       <Button
