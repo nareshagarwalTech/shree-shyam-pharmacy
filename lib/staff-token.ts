@@ -40,7 +40,13 @@ export function verifyStaffToken(token: string | null | undefined): StaffTier | 
   }
 }
 
+/**
+ * Reads the token from `x-staff-token` (used by the /api/db gateway, where
+ * supabase-js owns the Authorization header) or from `Authorization: Bearer`.
+ */
 export function staffTierFromRequest(req: Request): StaffTier | null {
+  const header = req.headers.get('x-staff-token');
+  if (header) return verifyStaffToken(header);
   const auth = req.headers.get('authorization') ?? '';
   return verifyStaffToken(auth.startsWith('Bearer ') ? auth.slice(7) : null);
 }

@@ -104,7 +104,9 @@ Views the UI reads from:
 
 All TypeScript interfaces live in [lib/supabase.ts](lib/supabase.ts) — keep them in sync when migrations change.
 
-**RLS is disabled** (migrations 002/008/009/016). Auth is **two-tier shared password**:
+**Staff tables are locked to the server** (migration 039): RLS on with no policies, and no anon/authenticated grants. The browser `supabase` client in `lib/supabase.ts` talks to the logged-in gateway `/api/db` (`app/api/db/[...path]/route.ts`), which checks the `/api/login` token (`x-staff-token` header) and forwards to Supabase with the service-role key. App code still just calls `supabase.from(...)`. Manager-only Daily Book tables need a manager token (list in the gateway); `app_*` tables are not reachable through it. Any new staff table needs RLS on + `REVOKE ALL ... FROM anon, authenticated` in its migration.
+
+Auth is **two-tier shared password**:
 - `APP_PASSWORD` → staff tier, gates `/dashboard/*`
 - `MANAGER_PASSWORD` → manager tier, gates `/manager/*`
 
@@ -135,7 +137,7 @@ In Vercel: set the same vars in Project → Settings → Environment Variables.
 - **Currency** — INR, displayed with `lucide-react`'s `IndianRupee` icon, not the ₹ glyph.
 - **Dates** — `date-fns` only. Display format `dd MMM yyyy` (see `DATE_FORMAT`).
 - **Imports** — use `@/...` absolute paths, not relative chains.
-- **Don't add RLS or auth middleware** — the model is single shared password, not per-user identity.
+- **Don't add per-user auth** — the model is single shared password, not per-user identity. Staff data access goes through `/api/db`; never point the browser client straight at Supabase again.
 
 ## Adding a new dashboard page
 
@@ -149,7 +151,7 @@ In Vercel: set the same vars in Project → Settings → Environment Variables.
 1. Create the next migration: `supabase/migrations/0XX_<name>.sql`.
 2. Apply it manually in the Supabase SQL editor (project `lkptnswaxvswzsnkspdb`) — there is no migration runner.
 3. Mirror the new types in `lib/supabase.ts`.
-4. If RLS would block service access, disable it explicitly (see migrations 002/008/009 for the pattern).
+4. Staff tables: `ENABLE ROW LEVEL SECURITY` and `REVOKE ALL ... FROM anon, authenticated` (see 039). If only the manager pages use it, add it to `MANAGER_ONLY` in the gateway.
 
 ## Data imports
 
@@ -180,7 +182,7 @@ See `docs/WHATSAPP_INTEGRATION.md` if a real API is later added.
 
 ## Things NOT to do
 
-- Don't enable RLS on existing tables without coordinating — the app assumes service-key-level access from client queries (intentional for this single-tenant setup).
+- Don't call Supabase directly from the browser with the anon key for staff data — it is locked (migration 039). Use the `supabase` client (goes via `/api/db`) or a server route.
 - Don't change `customers.phone` uniqueness logic without checking import scripts and the `customer_next_reminder` view.
 - Don't rename `ReminderStatus` enum values — they're used as object keys in `STATUS_CONFIG`.
 - Don't introduce a state management library (Redux/Zustand) — current pages use local `useState` + Supabase queries; keep that pattern.

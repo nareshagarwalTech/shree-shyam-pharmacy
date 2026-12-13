@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
-import { supabase, CustomerNextReminder, Group, ReminderStatus } from '@/lib/supabase';
+import { supabase, CustomerNextReminder, Group, ReminderStatus, currentStaffToken } from '@/lib/supabase';
 import DashboardHeader from '@/components/DashboardHeader';
 import StatsCards from '@/components/StatsCards';
 import CustomerCard from '@/components/CustomerCard';
@@ -106,7 +106,7 @@ export default function DashboardPage() {
     try {
       const res = await fetch('/api/send-reminder', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-staff-token': currentStaffToken() ?? '' },
         body: JSON.stringify({
           customer_id: r.customer_id,
           language: r.preferred_language,
@@ -147,7 +147,7 @@ export default function DashboardPage() {
       try {
         const res = await fetch('/api/send-reminder', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-staff-token': currentStaffToken() ?? '' },
           body: JSON.stringify({ customer_id: r.customer_id, language: r.preferred_language }),
         });
         const json = await res.json();

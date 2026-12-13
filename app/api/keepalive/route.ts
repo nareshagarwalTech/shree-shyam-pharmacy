@@ -20,7 +20,7 @@ import { NextResponse } from 'next/server';
  * - Vercel Cron sends `Authorization: Bearer <CRON_SECRET>` when the env var
  *   is set. If CRON_SECRET is present we require it (rejects public probes).
  *   If not set, the endpoint is open — fine for a health check.
- * - Uses the anon key which is public anyway (shipped in the browser bundle).
+ * - Uses the service-role key when set (server-only), else the anon key.
  * - Does NOT call the Management API / attempt restore — that requires the
  *   sensitive PAT which we don't want in a frontend env var. If the project
  *   is already paused, this endpoint will return ok:false; a human needs to
@@ -49,7 +49,9 @@ export async function GET(req: Request) {
   }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  // Prefer the service-role key: once migration 039 locks the staff tables,
+  // the anon key can no longer read them.
+  const anonKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!supabaseUrl || !anonKey) {
     return NextResponse.json(
       { ok: false, error: 'Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY' },

@@ -24,6 +24,7 @@
  */
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { staffTierFromRequest } from '@/lib/staff-token';
 import {
   pickReminder,
   generateWhatsAppUrl,
@@ -53,6 +54,11 @@ function getServiceClient() {
 }
 
 export async function POST(request: Request) {
+  // Uses the service-role key, so only logged-in staff may call it.
+  if (!staffTierFromRequest(request)) {
+    return NextResponse.json({ ok: false, error: 'Please log in again' }, { status: 401 });
+  }
+
   let body: { customer_id?: string; language?: 'en' | 'te' | 'hi'; mark_sent?: boolean } = {};
   try {
     body = await request.json();
