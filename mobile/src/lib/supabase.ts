@@ -216,7 +216,7 @@ export type RewardProblem = 'not_found' | 'not_started' | 'expired' | 'not_for_y
 
 export interface PointsEntry {
   id: string;
-  kind: 'earn' | 'redeem' | 'reverse' | 'adjust';
+  kind: 'earn' | 'redeem' | 'reverse' | 'adjust' | 'referral';
   points: number;
   created_at: string;
   expires_at: string | null;
@@ -326,4 +326,19 @@ export interface ChatMessage {
   order_id: string | null;
   read_at: string | null;
   created_at: string;
+}
+
+/** Refer a friend (migration 040, app_my_referrals). */
+export type ReferralStatus = 'pending' | 'rewarded' | 'void' | 'expired';
+export interface ReferralInfo {
+  enabled: boolean;
+  code: string | null;
+  points: number;
+  min_order: number;
+  window_days: number;
+  can_claim: boolean;
+  share_problem: string | null;
+  my_referral: { status: ReferralStatus; referrer_name: string; deadline: string } | null;
+  friends: { name: string; status: ReferralStatus; created_at: string; rewarded_at: string | null }[];
+  earned: number;
 }

@@ -222,7 +222,13 @@ function HistoryRow({ entry }: { entry: PointsEntry }) {
   const t = useT();
   const theme = useTheme();
   const label =
-    entry.bill_no && entry.points > 0
+    entry.kind === 'referral'
+      ? entry.note === 'welcome'
+        ? t('pts.h.refWelcome')
+        : t('pts.h.refFriend', { name: entry.note || t('ref.yourFriend') })
+      : entry.kind === 'reverse' && entry.note === 'referral'
+        ? t('pts.h.refBack')
+        : entry.bill_no && entry.points > 0
       ? t('pts.h.bill', { no: entry.bill_no })
       : entry.bill_no
         ? t('pts.h.billBack', { no: entry.bill_no })
@@ -239,6 +245,9 @@ function HistoryRow({ entry }: { entry: PointsEntry }) {
       <Icon name={plus ? 'add-circle' : 'remove-circle'} size={18} color={plus ? theme.primary : theme.textSecondary} />
       <View style={{ flex: 1 }}>
         <ThemedText numberOfLines={1}>{label}</ThemedText>
+        {entry.kind === 'adjust' && entry.note ? (
+          <ThemedText type="small" numberOfLines={2}>{entry.note}</ThemedText>
+        ) : null}
         <ThemedText type="small" themeColor="textSecondary">{formatDateTime(entry.created_at)}</ThemedText>
       </View>
       <ThemedText style={{ fontFamily: Type.display, color: plus ? theme.primary : theme.textSecondary }}>

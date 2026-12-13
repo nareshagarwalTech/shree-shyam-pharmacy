@@ -222,6 +222,19 @@ export default function NewOrderScreen() {
         </PressScale>
       ) : null}
 
+      {points?.enabled ? (
+        <PressScale accessibilityRole="button" accessibilityLabel={t('ref.open')} onPress={() => router.push('/refer')}>
+          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderColor: theme.primaryBorder }}>
+            <Icon name="gift" size={20} color={theme.primary} />
+            <View style={{ flex: 1 }}>
+              <ThemedText type="subtitle">{t('ref.homeTitle')}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">{t('ref.homeBody')}</ThemedText>
+            </View>
+            <Icon name="chevron-forward" size={18} color={theme.textSecondary} />
+          </Card>
+        </PressScale>
+      ) : null}
+
       {offers.length > 0 ? (
         <View style={{ gap: Spacing.two }}>
           <View style={styles.spread}>

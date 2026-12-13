@@ -676,6 +676,68 @@ export interface AppPointsSummary {
   members: number;
 }
 
+/** Manager points tracker (migration 041, view app_points_customers). */
+export interface AppPointsCustomer {
+  user_id: string;
+  name: string | null;
+  phone: string;
+  joined_at: string;
+  balance: number;
+  earned: number;
+  referral: number;
+  redeemed: number;
+  taken_back: number;
+  adjusted: number;
+  expiring_soon: number;
+  expired: number;
+  adjust_count: number;
+  last_activity: string | null;
+}
+
+export type AppPointsKind = 'earn' | 'redeem' | 'reverse' | 'adjust' | 'referral';
+
+/** One ledger row (view app_points_history, migration 041). */
+export interface AppPointsHistoryRow {
+  id: string;
+  user_id: string;
+  name: string | null;
+  phone: string;
+  kind: AppPointsKind;
+  points: number;
+  remaining: number;
+  expires_at: string | null;
+  note: string | null;
+  adjusted_by: string | null;
+  admin_reason: string | null;
+  created_at: string;
+  order_no: number | null;
+  order_id: string | null;
+  reward_code_id: string | null;
+  reward_code: string | null;
+  referral_id: string | null;
+  bill_no: string | null;
+}
+
+/** One reward swap (view app_points_redemptions, migration 041). */
+export interface AppPointsRedemption {
+  id: string;
+  code: string;
+  user_id: string;
+  name: string | null;
+  phone: string;
+  offer_id: string;
+  reward_title: string | null;
+  points_spent: number;
+  created_at: string;
+  expires_at: string;
+  order_id: string | null;
+  order_no: number | null;
+  order_status: string | null;
+  refunded_at: string | null;
+  refunded_by: string | null;
+  status: 'unused' | 'used' | 'expired' | 'refunded';
+}
+
 export interface AppSettings {
   id: number;
   upi_id: string | null;
@@ -693,6 +755,12 @@ export interface AppSettings {
   points_expiry_days: number;
   /** Shop-counter bills earn too (migration 037). */
   points_counter_bills: boolean;
+  /** Refer a friend (migration 040). */
+  referral_enabled: boolean;
+  referral_points: number;
+  referral_min_order: number;
+  referral_daily_cap: number;
+  referral_max_per_customer: number;
   updated_at: string;
 }
 
@@ -723,4 +791,14 @@ export interface AppMessageThread {
   last_at: string;
   unread: number;
   orders: number;
+}
+
+/** Manager stats for referrals (view app_referral_summary, migration 040). */
+export interface AppReferralSummary {
+  total: number;
+  pending: number;
+  rewarded: number;
+  lapsed: number;
+  first_order_value: number;
+  points_given: number;
 }

@@ -21,7 +21,7 @@ export default function ProfileSetupScreen() {
         <ThemedText type="title">{t('profile.welcome')}</ThemedText>
         <ThemedText themeColor="textSecondary">{t('profile.welcomeHint')}</ThemedText>
       </Appear>
-      <ProfileForm submitLabel={t('continue')} />
+      <ProfileForm submitLabel={t('continue')} askReferral />
       <Button title={t('profile.otherNumber')} variant="secondary" onPress={signOut} />
     </Screen>
   );

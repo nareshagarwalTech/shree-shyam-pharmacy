@@ -25,7 +25,8 @@ import type { AppOffer } from '@/lib/supabase';
  * refused: only the manager login creates or sends offers.
  */
 
-const SETTINGS_COLUMNS = 'max_discount_percent, points_enabled, points_per_rupee, points_expiry_days, points_counter_bills';
+const SETTINGS_COLUMNS = 'max_discount_percent, points_enabled, points_per_rupee, points_expiry_days, points_counter_bills, ' +
+  'referral_enabled, referral_points, referral_min_order, referral_daily_cap, referral_max_per_customer';
 
 function deny() {
   return NextResponse.json({ error: 'Manager login needed' }, { status: 401 });
@@ -144,6 +145,8 @@ export async function GET(req: Request) {
     db.from('app_settings').select(SETTINGS_COLUMNS).eq('id', 1).maybeSingle(),
     db.from('app_points_summary').select('*').maybeSingle(),
   ]);
+  // Null until migration 040 is applied.
+  const referrals = await db.from('app_referral_summary').select('*').maybeSingle();
   if (offers.error) return dbError(offers.error.message);
 
   const byOffer = new Map((stats.data ?? []).map((s) => [s.offer_id as string, s]));
@@ -165,6 +168,7 @@ export async function GET(req: Request) {
     settings: settings.data ?? { max_discount_percent: 20, points_enabled: true, points_per_rupee: 1, points_expiry_days: 365, points_counter_bills: true },
     // Null until migration 035 is applied.
     points: points.error ? null : points.data,
+    referrals: referrals.error ? null : referrals.data,
   });
 }
 
@@ -210,6 +214,19 @@ export async function PATCH(req: Request) {
       }
       if ('points_enabled' in s) changes.points_enabled = s.points_enabled === true;
       if ('points_counter_bills' in s) changes.points_counter_bills = s.points_counter_bills === true;
+      if ('referral_enabled' in s) changes.referral_enabled = s.referral_enabled === true;
+      const ints: [string, number, number, string][] = [
+        ['referral_points', 0, 100000, 'Referral points must be 0 to 100000'],
+        ['referral_min_order', 0, 100000, 'Minimum purchase must be 0 to 100000'],
+        ['referral_daily_cap', 1, 100, 'Friends per day must be 1 to 100'],
+        ['referral_max_per_customer', 1, 1000, 'Rewards per customer must be 1 to 1000'],
+      ];
+      for (const [key, min, max, message] of ints) {
+        if (!(key in s)) continue;
+        const v = num(s[key], { min, max, int: key !== 'referral_min_order' });
+        if (v == null) return bad(message);
+        changes[key] = v;
+      }
       if ('points_per_rupee' in s) {
         const p = num(s.points_per_rupee, { max: 100 });
         if (p == null) return bad('Enter points per rupee between 0 and 100');

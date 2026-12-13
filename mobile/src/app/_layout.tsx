@@ -144,9 +144,12 @@ function RootNavigator() {
         <Stack.Screen name="family" options={{ headerShown: true, title: t('fam.title'), headerBackTitle: t('hdr.back') }} />
         <Stack.Screen name="offers" options={{ headerShown: true, title: t('hdr.offers'), headerBackTitle: t('hdr.back') }} />
         <Stack.Screen name="chat" options={{ headerShown: true, title: t('hdr.chat'), headerBackTitle: t('hdr.back') }} />
+        <Stack.Screen name="refer" options={{ headerShown: true, title: t('hdr.refer'), headerBackTitle: t('hdr.back') }} />
         <Stack.Screen name="points" options={{ headerShown: true, title: t('hdr.points'), headerBackTitle: t('hdr.back') }} />
         <Stack.Screen name="reminder/[id]" options={{ headerShown: true, title: t('hdr.reminder'), presentation: 'modal' }} />
       </Stack.Protected>
+      {/* Invite links work signed in or out. */}
+      <Stack.Screen name="r/[code]" />
     </Stack>
   );
 }

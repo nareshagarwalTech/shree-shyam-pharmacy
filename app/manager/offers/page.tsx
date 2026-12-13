@@ -25,7 +25,7 @@ import {
 import Toast from '@/components/Toast';
 import { useManagerAuth } from '@/components/ManagerAuthProvider';
 import { COUPON_CODE_RE, couponDiscount } from '@/lib/offers';
-import type { AppDiscountType, AppOfferWithStats, AppPointsSummary } from '@/lib/supabase';
+import type { AppDiscountType, AppOfferWithStats, AppPointsSummary, AppReferralSummary } from '@/lib/supabase';
 
 interface Group {
   id: string;
@@ -147,6 +147,8 @@ export default function OffersPage() {
   const [capDraft, setCapDraft] = useState('20');
   const [points, setPoints] = useState<PointsSettings>({ points_enabled: true, points_per_rupee: 1, points_expiry_days: 365, points_counter_bills: true });
   const [pointsSummary, setPointsSummary] = useState<AppPointsSummary | null>(null);
+  const [referral, setReferral] = useState<ReferralSettings | null>(null);
+  const [referralSummary, setReferralSummary] = useState<AppReferralSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
@@ -189,6 +191,8 @@ export default function OffersPage() {
         });
       }
       setPointsSummary(json.points ?? null);
+      setReferral(referralFrom(json.settings));
+      setReferralSummary(json.referrals ?? null);
       setNow(Date.now());
     } catch (e) {
       setToast({ message: e instanceof Error ? e.message : 'Could not load offers', type: 'error' });
@@ -266,6 +270,16 @@ export default function OffersPage() {
     }
   };
 
+  const saveReferral = async (changes: Partial<ReferralSettings>) => {
+    try {
+      const json = await api('PATCH', { settings: changes });
+      setReferral(referralFrom(json.settings));
+      setToast({ message: 'Referral settings saved', type: 'success' });
+    } catch (e) {
+      setToast({ message: e instanceof Error ? e.message : 'Could not save referral settings', type: 'error' });
+    }
+  };
+
   const savePoints = async (changes: Partial<PointsSettings>) => {
     try {
       const json = await api('PATCH', { settings: changes });
@@ -334,6 +348,16 @@ export default function OffersPage() {
         </div>
 
         <PointsCard key={`${points.points_per_rupee}-${points.points_expiry_days}`} settings={points} summary={pointsSummary} onSave={savePoints} />
+
+        {referral ? (
+          <ReferralCard
+            key={`${referral.referral_points}-${referral.referral_min_order}-${referral.referral_daily_cap}-${referral.referral_max_per_customer}`}
+            settings={referral}
+            pointsOn={points.points_enabled}
+            summary={referralSummary}
+            onSave={saveReferral}
+          />
+        ) : null}
 
         {loading ? (
           <div className="text-center text-gray-500 py-12">Loading…</div>
@@ -720,9 +744,113 @@ function PointsCard({
             <span><strong className="text-gray-900 text-sm">{stat(summary.issued)}</strong> issued</span>
             <span><strong className="text-gray-900 text-sm">{stat(summary.redeemed)}</strong> swapped</span>
             <span><strong className="text-gray-900 text-sm">{stat(summary.outstanding)}</strong> unspent</span>
+            <Link href="/manager/points" className="font-semibold text-lime-700 hover:underline">Points tracker →</Link>
           </div>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+interface ReferralSettings {
+  referral_enabled: boolean;
+  referral_points: number;
+  referral_min_order: number;
+  referral_daily_cap: number;
+  referral_max_per_customer: number;
+}
+
+/** Null until migration 040 adds the columns. */
+function referralFrom(s: Record<string, unknown> | undefined): ReferralSettings | null {
+  if (!s || s.referral_points == null) return null;
+  return {
+    referral_enabled: s.referral_enabled !== false,
+    referral_points: Number(s.referral_points),
+    referral_min_order: Number(s.referral_min_order),
+    referral_daily_cap: Number(s.referral_daily_cap),
+    referral_max_per_customer: Number(s.referral_max_per_customer),
+  };
+}
+
+function ReferralCard({
+  settings,
+  pointsOn,
+  summary,
+  onSave,
+}: {
+  settings: ReferralSettings;
+  pointsOn: boolean;
+  summary: AppReferralSummary | null;
+  onSave: (changes: Partial<ReferralSettings>) => void;
+}) {
+  const [pts, setPts] = useState(String(settings.referral_points));
+  const [min, setMin] = useState(String(settings.referral_min_order));
+  const [perDay, setPerDay] = useState(String(settings.referral_daily_cap));
+  const [max, setMax] = useState(String(settings.referral_max_per_customer));
+  const dirty =
+    pts !== String(settings.referral_points) ||
+    min !== String(settings.referral_min_order) ||
+    perDay !== String(settings.referral_daily_cap) ||
+    max !== String(settings.referral_max_per_customer);
+  const stat = (n: number | undefined) => Number(n ?? 0).toLocaleString('en-IN');
+  const field = (label: string, value: string, set: (v: string) => void, extra: Record<string, string> = {}) => (
+    <label className="text-xs font-medium text-gray-600">
+      {label}
+      <input type="number" value={value} onChange={(e) => set(e.target.value)} {...extra}
+        className="mt-1 block w-28 border rounded-lg px-2 py-1.5 text-sm" />
+    </label>
+  );
+
+  return (
+    <div className="bg-white rounded-xl border p-4 space-y-3 text-sm">
+      <div className="flex flex-wrap items-center gap-3">
+        <Gift className="w-5 h-5 text-emerald-600" />
+        <div className="flex-1 min-w-[220px]">
+          <div className="font-semibold text-gray-900">Refer a friend</div>
+          <div className="text-gray-500">
+            Each customer shares a link. When a new friend joins with it and makes a paid purchase of at least the
+            minimum (app order or counter bill) within 60 days, both get the points. Refunds take them back.
+            {!pointsOn ? ' Turn loyalty points on for this to work.' : ''}
+          </div>
+        </div>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={settings.referral_enabled} onChange={(e) => onSave({ referral_enabled: e.target.checked })} />
+          On
+        </label>
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        {field('Points each', pts, setPts, { min: '0', max: '100000' })}
+        {field('Minimum purchase (Rs)', min, setMin, { min: '0', step: '50' })}
+        {field('New friends per customer per day', perDay, setPerDay, { min: '1', max: '100' })}
+        {field('Rewards per customer in total', max, setMax, { min: '1', max: '1000' })}
+        <button
+          onClick={() =>
+            onSave({
+              referral_points: Number(pts),
+              referral_min_order: Number(min),
+              referral_daily_cap: Number(perDay),
+              referral_max_per_customer: Number(max),
+            })
+          }
+          disabled={!dirty}
+          className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold disabled:opacity-40"
+        >
+          Save
+        </button>
+        {summary ? (
+          <div className="ml-auto flex flex-wrap gap-4 text-xs text-gray-500">
+            <span><strong className="text-gray-900 text-sm">{stat(summary.total)}</strong> friends joined</span>
+            <span><strong className="text-gray-900 text-sm">{stat(summary.rewarded)}</strong> rewarded</span>
+            <span><strong className="text-gray-900 text-sm">{stat(summary.pending)}</strong> waiting for a purchase</span>
+            <span><strong className="text-gray-900 text-sm">{stat(summary.points_given)}</strong> points given</span>
+            <span><strong className="text-gray-900 text-sm">Rs {stat(summary.first_order_value)}</strong> first purchases</span>
+          </div>
+        ) : null}
+      </div>
+      <p className="text-xs text-gray-500">
+        Guards: no self-referral, one referral per phone number ever, the friend must be new (no earlier app purchase or
+        shop bill on their number), the person sharing must have bought once, and 10 wrong code tries per day.
+      </p>
     </div>
   );
 }
