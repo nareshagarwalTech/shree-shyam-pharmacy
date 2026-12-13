@@ -23,6 +23,7 @@ import {
   Volume2,
   VolumeX,
   XCircle,
+  Navigation,
 } from 'lucide-react';
 
 import DashboardHeader from '@/components/DashboardHeader';
@@ -31,6 +32,14 @@ import PhoneLink from '@/components/PhoneLink';
 import Toast from '@/components/Toast';
 import { useAuth } from '@/components/AuthProvider';
 import type { AppOrderStatus, AppOrderWithFiles, AppPaymentStatus, AppSettings } from '@/lib/supabase';
+
+/** Google Maps link: the exact pin when the customer set one, else a search for the typed address. */
+function mapsLink(o: { delivery_address: string | null; delivery_lat?: number | null; delivery_lng?: number | null }) {
+  const q = o.delivery_lat != null && o.delivery_lng != null
+    ? `${o.delivery_lat},${o.delivery_lng}`
+    : o.delivery_address ?? '';
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+}
 import { useNewOrderAlerts } from '@/lib/useNewOrderAlerts';
 
 const STATUS_STYLE: Record<AppOrderStatus, { label: string; cls: string }> = {
@@ -446,7 +455,22 @@ function OrderDetail({
             </a>
           ) : null}
           {order.delivery_address ? (
-            <div className="flex gap-1 text-gray-600"><MapPin className="w-4 h-4 shrink-0 mt-0.5" /> {order.delivery_address}</div>
+            <div className="flex gap-1 text-gray-600">
+              <MapPin className="w-4 h-4 shrink-0 mt-0.5" />
+              <div>
+                <div>{order.delivery_address}</div>
+                {order.delivery_landmark ? <div className="text-xs">Landmark: {order.delivery_landmark}</div> : null}
+                <a
+                  href={mapsLink(order)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
+                >
+                  <Navigation className="w-3.5 h-3.5" />
+                  {order.delivery_lat != null ? 'Open pin in Google Maps' : 'Search in Google Maps'}
+                </a>
+              </div>
+            </div>
           ) : null}
           {order.customer_note ? (
             <div className="flex gap-1 text-gray-600"><MessageSquare className="w-4 h-4 shrink-0 mt-0.5" /> {order.customer_note}</div>
@@ -602,6 +626,10 @@ function SettingsCard({ settings, onSave }: { settings: AppSettings; onSave: (p:
   const [hours, setHours] = useState(settings.store_hours ?? '');
   const [fee, setFee] = useState(settings.delivery_fee != null ? String(settings.delivery_fee) : '');
   const [open, setOpen] = useState(settings.ordering_open);
+  const [radius, setRadius] = useState(String(settings.delivery_radius_km ?? 25));
+  const [shopPin, setShopPin] = useState(settings.store_lat != null ? `${settings.store_lat}, ${settings.store_lng}` : '');
+  const [extra, setExtra] = useState((settings.delivery_extra_pincodes ?? []).join(', '));
+  const hasArea = settings.delivery_radius_km != null;
 
   return (
     <div className="bg-white rounded-xl border border-emerald-200 p-4 space-y-3">
@@ -627,13 +655,48 @@ function SettingsCard({ settings, onSave }: { settings: AppSettings; onSave: (p:
           <input type="number" min="0" value={fee} onChange={(e) => setFee(e.target.value)} className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" />
         </label>
       </div>
+      {hasArea ? (
+        <div className="space-y-1">
+          <div className="grid sm:grid-cols-3 gap-2">
+            <label className="text-xs text-gray-600">
+              Deliver within (km of the shop)
+              <input type="number" min="1" max="100" value={radius} onChange={(e) => setRadius(e.target.value)} className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" />
+            </label>
+            <label className="text-xs text-gray-600">
+              Shop location (latitude, longitude)
+              <input value={shopPin} onChange={(e) => setShopPin(e.target.value)} placeholder="17.4374, 78.4487" className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" />
+            </label>
+            <label className="text-xs text-gray-600">
+              Extra pincodes to allow
+              <input value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="501401, 502032" className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" />
+            </label>
+          </div>
+          <p className="text-xs text-gray-500">
+            Addresses with a map pin must be within this distance. Typed addresses without a pin are allowed if their pincode starts with
+            {' '}{(settings.delivery_pincode_prefixes ?? ['500']).join(', ')} or is in the extra list.
+          </p>
+        </div>
+      ) : null}
       <div className="flex items-center justify-between">
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} />
           Accept new orders from the app
         </label>
         <button
-          onClick={() => onSave({ upi_id: upi, upi_payee_name: payee, store_hours: hours, ordering_open: open, delivery_fee: fee === '' ? null : Number(fee) })}
+          onClick={() => {
+            const [lat, lng] = shopPin.split(',').map((x) => Number(x.trim()));
+            onSave({
+              upi_id: upi, upi_payee_name: payee, store_hours: hours, ordering_open: open, delivery_fee: fee === '' ? null : Number(fee),
+              ...(hasArea
+                ? {
+                    delivery_radius_km: Number(radius),
+                    store_lat: lat,
+                    store_lng: lng,
+                    delivery_extra_pincodes: extra.split(/[\s,]+/).filter(Boolean),
+                  }
+                : {}),
+            });
+          }}
           className="bg-emerald-600 text-white rounded-lg px-4 py-2 text-sm font-semibold"
         >
           Save

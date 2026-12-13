@@ -52,6 +52,7 @@ export default function AccountScreen() {
 
       <Appear index={1}>
         <Button title={t('pts.open')} icon="sparkles-outline" variant="secondary" onPress={() => router.push('/points')} />
+        <Button title={t('addr.myAddresses')} icon="map-outline" variant="secondary" onPress={() => router.push('/addresses')} />
         <Button title={t('ref.open')} icon="gift-outline" variant="secondary" onPress={() => router.push('/refer')} />
       </Appear>
 

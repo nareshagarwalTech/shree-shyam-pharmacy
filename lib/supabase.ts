@@ -576,6 +576,11 @@ export interface AppOrder {
   prescription_paths: string[];
   customer_note: string | null;
   delivery_address: string | null;
+  /** Saved address the order was sent to, with its map pin (migration 043). */
+  address_id?: string | null;
+  delivery_landmark?: string | null;
+  delivery_lat?: number | null;
+  delivery_lng?: number | null;
   contact_name: string | null;
   contact_phone: string | null;
   quoted_amount: number | null;
@@ -777,6 +782,12 @@ export interface AppSettings {
   store_phone: string | null;
   store_hours: string | null;
   ordering_open: boolean;
+  /** Delivery area (migration 043): pin within radius of the shop, else pincode rules. */
+  store_lat?: number;
+  store_lng?: number;
+  delivery_radius_km?: number;
+  delivery_pincode_prefixes?: string[];
+  delivery_extra_pincodes?: string[];
   /** Store-wide cap on any coupon, % of the order (migration 030). */
   max_discount_percent: number;
   /** Loyalty points (migration 035). */

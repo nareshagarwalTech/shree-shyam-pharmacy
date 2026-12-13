@@ -66,6 +66,19 @@ const config: ExpoConfig = {
         microphonePermission: false,
       },
     ],
+    [
+      'expo-location',
+      {
+        locationWhenInUsePermission: `${brand.displayName} uses your location to put the delivery pin on the map. It is only used while you add an address.`,
+      },
+    ],
+    // Delivery-address map: Google Maps on Android needs a key
+    // (GOOGLE_MAPS_ANDROID_KEY, Maps SDK for Android, restricted to this app).
+    // iOS uses Apple Maps, which needs no key.
+    [
+      'react-native-maps',
+      process.env.GOOGLE_MAPS_ANDROID_KEY ? { androidGoogleMapsApiKey: process.env.GOOGLE_MAPS_ANDROID_KEY } : {},
+    ],
   ],
   // Push notifications need an EAS project (eas init). Its ID comes from the
   // environment so this file needs no edit: EAS_PROJECT_ID=<uuid>.

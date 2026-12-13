@@ -146,6 +146,8 @@ function RootNavigator() {
         <Stack.Screen name="chat" options={{ headerShown: true, title: t('hdr.chat'), headerBackTitle: t('hdr.back') }} />
         <Stack.Screen name="refer" options={{ headerShown: true, title: t('hdr.refer'), headerBackTitle: t('hdr.back') }} />
         <Stack.Screen name="receipts" options={{ headerShown: true, title: t('hdr.receipts'), headerBackTitle: t('hdr.back') }} />
+        <Stack.Screen name="addresses" options={{ headerShown: true, title: t('hdr.addresses'), headerBackTitle: t('hdr.back') }} />
+        <Stack.Screen name="address/edit" options={{ headerShown: true, title: t('hdr.addressEdit'), headerBackTitle: t('hdr.back') }} />
         <Stack.Screen name="points" options={{ headerShown: true, title: t('hdr.points'), headerBackTitle: t('hdr.back') }} />
         <Stack.Screen name="reminder/[id]" options={{ headerShown: true, title: t('hdr.reminder'), presentation: 'modal' }} />
       </Stack.Protected>

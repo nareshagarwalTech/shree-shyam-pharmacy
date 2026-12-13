@@ -361,3 +361,20 @@ export interface ReceiptRules {
   max_age_days: number;
   per_rupee: number;
 }
+
+/** A saved delivery address with an optional map pin (migration 043). */
+export type AddressLabel = 'home' | 'work' | 'other';
+export interface SavedAddress {
+  id: string;
+  label: AddressLabel;
+  house: string;
+  street: string | null;
+  area: string | null;
+  landmark: string | null;
+  city: string;
+  pincode: string | null;
+  lat: number | null;
+  lng: number | null;
+  is_default: boolean;
+  updated_at: string;
+}

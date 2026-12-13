@@ -153,6 +153,34 @@ export async function GET(req: Request) {
   });
 }
 
+/** Delivery-area fields of a settings update (migration 043); only those sent. Throws on bad input. */
+function deliveryArea(s: Record<string, unknown>) {
+  const out: Record<string, unknown> = {};
+  if (s.delivery_radius_km !== undefined) {
+    const r = Number(s.delivery_radius_km);
+    if (!Number.isFinite(r) || r < 1 || r > 100) throw new AreaError('Delivery radius must be 1 to 100 km');
+    out.delivery_radius_km = Math.round(r * 10) / 10;
+  }
+  if (s.store_lat !== undefined || s.store_lng !== undefined) {
+    const lat = Number(s.store_lat);
+    const lng = Number(s.store_lng);
+    // Roughly Telangana, so a typo can't move the shop across the country.
+    if (!(lat > 15.5 && lat < 19.95 && lng > 77 && lng < 81.5)) throw new AreaError('Shop location must be in Telangana');
+    out.store_lat = lat;
+    out.store_lng = lng;
+  }
+  if (s.delivery_extra_pincodes !== undefined) {
+    const list = Array.isArray(s.delivery_extra_pincodes)
+      ? s.delivery_extra_pincodes.map((p) => String(p).trim()).filter(Boolean)
+      : String(s.delivery_extra_pincodes).split(/[\s,]+/).filter(Boolean);
+    if (list.length > 200 || list.some((p) => !/^[1-9][0-9]{5}$/.test(p))) throw new AreaError('Extra pincodes must be 6-digit pincodes');
+    out.delivery_extra_pincodes = [...new Set(list)];
+  }
+  return out;
+}
+
+class AreaError extends Error {}
+
 export async function PATCH(req: Request) {
   if (!staffTierFromRequest(req)) return unauthorized();
   const db = getSupabaseAdmin();
@@ -175,6 +203,7 @@ export async function PATCH(req: Request) {
         delivery_fee: money(s.delivery_fee),
         store_hours: text(s.store_hours, 100),
         ordering_open: typeof s.ordering_open === 'boolean' ? s.ordering_open : undefined,
+        ...deliveryArea(s),
         updated_at: new Date().toISOString(),
       };
       const clean = Object.fromEntries(Object.entries(update).filter(([, v]) => v !== undefined));

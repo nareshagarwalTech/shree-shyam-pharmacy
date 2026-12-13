@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { AddressPicker } from '@/components/address-picker';
 import { ThemedText } from '@/components/themed-text';
 import {
   Badge,
@@ -27,6 +28,7 @@ import {
 import { CouponBox } from '@/components/coupon-box';
 import { LiveOrderCard } from '@/components/live-order-card';
 import { OfferCard } from '@/components/offer-card';
+import { addressText, attachAddressToOrder, useAddresses } from '@/lib/addresses';
 import { useT } from '@/lib/i18n';
 import { BRAND } from '@/config/brand';
 import { Radius, Spacing, Type } from '@/constants/theme';
@@ -77,6 +79,10 @@ export default function NewOrderScreen() {
   const [fulfilment, setFulfilment] = useState<Fulfilment>('pickup');
   const [payment, setPayment] = useState<PaymentMethod>('upi');
   const [address, setAddress] = useState(profile?.address ?? '');
+  const { addresses } = useAddresses();
+  const [addressId, setAddressId] = useState<string | null>(null);
+  // The one picked, else the default (the newest saved one lands first).
+  const chosenAddress = addresses.find((a) => a.id === addressId) ?? addresses[0] ?? null;
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -118,7 +124,7 @@ export default function NewOrderScreen() {
       setError(t('home.errRx', { names }));
       return;
     }
-    if (fulfilment === 'delivery' && address.trim().length < 8) {
+    if (fulfilment === 'delivery' && !chosenAddress && address.trim().length < 8) {
       setError(t('home.errAddress'));
       return;
     }
@@ -132,7 +138,8 @@ export default function NewOrderScreen() {
           p_prescription_paths: paths,
           p_fulfilment: fulfilment,
           p_payment_method: payment,
-          p_delivery_address: fulfilment === 'delivery' ? address : null,
+          p_delivery_address:
+            fulfilment !== 'delivery' ? null : chosenAddress ? addressText(chosenAddress) : address,
           p_customer_note: note,
           p_items: cartItems,
           p_coupon_code: cart.coupon,
@@ -144,9 +151,11 @@ export default function NewOrderScreen() {
           if (reason !== 'min_order') cart.setCoupon(null);
           throw new Error(couponProblemText(reason));
         }
+        if (/address:outside_area/.test(err.message)) throw new Error(t('addr.err.outside'));
         throw new Error(err.message);
       }
       const order = data as AppOrder;
+      if (fulfilment === 'delivery' && chosenAddress) await attachAddressToOrder(order.id, chosenAddress.id);
       setPhotos([]);
       cart.clear();
       setItems('');
@@ -425,13 +434,18 @@ export default function NewOrderScreen() {
           onChange={setFulfilment}
         />
         {fulfilment === 'delivery' ? (
-          <Field
-            label={t('profile.address')}
-            value={address}
-            onChangeText={setAddress}
-            multiline
-            placeholder={t('profile.addressPh')}
-          />
+          <>
+            {addresses.length === 0 ? (
+              <Field
+                label={t('profile.address')}
+                value={address}
+                onChangeText={setAddress}
+                multiline
+                placeholder={t('profile.addressPh')}
+              />
+            ) : null}
+            <AddressPicker addresses={addresses} value={chosenAddress?.id ?? null} onChange={setAddressId} />
+          </>
         ) : (
           <ThemedText type="small" themeColor="textSecondary">
             {BRAND.pharmacyAddress}
