@@ -5,9 +5,12 @@ import Link from 'next/link';
 import { format } from 'date-fns';
 import {
   ArrowLeft,
+  Check,
+  Receipt,
   Coins,
   Gift,
   History,
+  IndianRupee,
   Minus,
   Plus,
   RefreshCw,
@@ -26,9 +29,16 @@ import type {
   AppPointsHistoryRow,
   AppPointsRedemption,
   AppPointsSummary,
+  AppReceiptClaim,
 } from '@/lib/supabase';
 
-type Tab = 'customers' | 'redemptions' | 'adjustments';
+type Tab = 'receipts' | 'customers' | 'redemptions' | 'adjustments';
+
+interface ReceiptSettings {
+  receipts_enabled: boolean;
+  receipt_max_age_days: number;
+  points_per_rupee: number;
+}
 
 interface OrderRef {
   id: string;
@@ -92,6 +102,8 @@ export default function PointsTrackerPage() {
   const [customers, setCustomers] = useState<AppPointsCustomer[]>([]);
   const [redemptions, setRedemptions] = useState<AppPointsRedemption[]>([]);
   const [adjustments, setAdjustments] = useState<AppPointsHistoryRow[]>([]);
+  const [receipts, setReceipts] = useState<AppReceiptClaim[]>([]);
+  const [receiptSettings, setReceiptSettings] = useState<ReceiptSettings | null>(null);
   const [query, setQuery] = useState('');
   const [showAll, setShowAll] = useState(false);
   const [redeemFilter, setRedeemFilter] = useState<'all' | AppPointsRedemption['status']>('all');
@@ -127,6 +139,8 @@ export default function PointsTrackerPage() {
       setCustomers(json.customers ?? []);
       setRedemptions(json.redemptions ?? []);
       setAdjustments(json.adjustments ?? []);
+      setReceipts(json.receipts ?? []);
+      setReceiptSettings(json.receipt_settings ?? null);
     } catch (e) {
       setToast({ message: e instanceof Error ? e.message : 'Could not load points', type: 'error' });
     } finally {
@@ -159,6 +173,18 @@ export default function PointsTrackerPage() {
     [load, openCustomer],
   );
 
+  const pendingReceipts = receipts.filter((r) => r.status === 'pending').length;
+
+  const saveReceiptSettings = async (patch: Partial<ReceiptSettings>) => {
+    try {
+      const json = await api('POST', '', { action: 'settings', ...patch });
+      setReceiptSettings(json.receipt_settings ?? null);
+      setToast({ message: 'Saved', type: 'success' });
+    } catch (e) {
+      setToast({ message: e instanceof Error ? e.message : 'Could not save', type: 'error' });
+    }
+  };
+
   const shownRedemptions = redemptions.filter((r) => redeemFilter === 'all' || r.status === redeemFilter);
 
   return (
@@ -190,6 +216,7 @@ export default function PointsTrackerPage() {
 
         <div className="flex gap-1 bg-white border rounded-xl p-1 w-fit text-sm">
           {([
+            ['receipts', `Receipts${pendingReceipts ? ` (${pendingReceipts} to check)` : ''}`],
             ['customers', 'Customers'],
             ['redemptions', `Redemptions (${redemptions.length})`],
             ['adjustments', `Manual changes (${adjustments.length})`],
@@ -203,6 +230,18 @@ export default function PointsTrackerPage() {
             </button>
           ))}
         </div>
+
+        {tab === 'receipts' && (
+          <ReceiptsTab
+            rows={receipts}
+            settings={receiptSettings}
+            onSettings={saveReceiptSettings}
+            api={api}
+            onCustomer={openCustomer}
+            onDone={(m) => afterChange(m)}
+            onError={(m) => setToast({ message: m, type: 'error' })}
+          />
+        )}
 
         {tab === 'customers' && (
           <div className="bg-white rounded-xl border">
@@ -344,7 +383,7 @@ export default function PointsTrackerPage() {
   );
 }
 
-type Api = (method: 'GET' | 'POST', params?: string, body?: unknown) => Promise<{ entry?: unknown }>;
+type Api = (method: 'GET' | 'POST', params?: string, body?: unknown) => Promise<any>;
 
 /** The name the manager typed last time, so they don't retype it for every change. */
 function useAdjusterName(): [string, (v: string) => void] {
@@ -706,6 +745,221 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
           <button onClick={onClose} className="p-1 rounded-lg hover:bg-gray-100" aria-label="Close"><X className="w-5 h-5" /></button>
         </div>
         {children}
+      </div>
+    </div>
+  );
+}
+
+function ReceiptsTab({
+  rows,
+  settings,
+  onSettings,
+  api,
+  onCustomer,
+  onDone,
+  onError,
+}: {
+  rows: AppReceiptClaim[];
+  settings: ReceiptSettings | null;
+  onSettings: (patch: Partial<ReceiptSettings>) => void;
+  api: Api;
+  onCustomer: (id: string) => void;
+  onDone: (message: string) => void;
+  onError: (message: string) => void;
+}) {
+  const [show, setShow] = useState<'pending' | 'done'>('pending');
+  const shown = rows.filter((r) => (show === 'pending' ? r.status === 'pending' : r.status !== 'pending'));
+  if (!settings) {
+    return <div className="bg-white rounded-xl border p-6 text-sm text-gray-500">Receipts need database update 042 first.</div>;
+  }
+  return (
+    <div className="space-y-3">
+      <div className="bg-white rounded-xl border p-4 flex flex-wrap items-center gap-3 text-sm">
+        <Receipt className="w-5 h-5 text-amber-600" />
+        <div className="flex-1 min-w-[240px]">
+          <div className="font-semibold text-gray-900">Shop receipts</div>
+          <div className="text-gray-500">
+            Customers upload a photo of a shop bill that didn&apos;t earn points. Check it against the bill, then approve or reject.
+            {' '}{`Bills older than ${settings.receipt_max_age_days} days can't be sent.`}
+          </div>
+        </div>
+        <label className="flex items-center gap-2">
+          Oldest bill (days)
+          <input
+            type="number" min="1" max="365" defaultValue={settings.receipt_max_age_days}
+            onBlur={(e) => Number(e.target.value) !== settings.receipt_max_age_days && onSettings({ receipt_max_age_days: Number(e.target.value) })}
+            className="w-20 border rounded-lg px-2 py-1.5"
+          />
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={settings.receipts_enabled} onChange={(e) => onSettings({ receipts_enabled: e.target.checked })} />
+          On
+        </label>
+      </div>
+      <div className="flex gap-2 text-sm">
+        {(['pending', 'done'] as const).map((k) => (
+          <button
+            key={k}
+            onClick={() => setShow(k)}
+            className={`px-3 py-1 rounded-full border ${show === k ? 'bg-gray-900 text-white border-gray-900' : 'text-gray-600 bg-white'}`}
+          >
+            {k === 'pending' ? 'To check' : 'Checked'}
+          </button>
+        ))}
+      </div>
+      {shown.length === 0 ? (
+        <div className="bg-white rounded-xl border p-6 text-sm text-gray-500">
+          {show === 'pending' ? 'No receipts waiting.' : 'No checked receipts yet.'}
+        </div>
+      ) : (
+        shown.map((r) => (
+          <ReceiptCard key={r.id} r={r} rate={settings.points_per_rupee} api={api} onCustomer={onCustomer} onDone={onDone} onError={onError} />
+        ))
+      )}
+    </div>
+  );
+}
+
+function ReceiptCard({
+  r,
+  rate,
+  api,
+  onCustomer,
+  onDone,
+  onError,
+}: {
+  r: AppReceiptClaim;
+  rate: number;
+  api: Api;
+  onCustomer: (id: string) => void;
+  onDone: (message: string) => void;
+  onError: (message: string) => void;
+}) {
+  const [by, setBy] = useAdjusterName();
+  const [mode, setMode] = useState<'idle' | 'reject'>('idle');
+  const [reason, setReason] = useState('');
+  const [amount, setAmount] = useState(String(r.amount));
+  const [saving, setSaving] = useState(false);
+  const pending = r.status === 'pending';
+  const matchTaken = r.match_points_owner != null && r.match_points_owner !== r.user_id;
+  const canLink = pending && r.match_sale_id != null && !matchTaken;
+  const amountDiffers = r.match_amount != null && Math.abs(Number(r.match_amount) - Number(r.amount)) > 2;
+
+  const review = async (approve: boolean, link: boolean) => {
+    setSaving(true);
+    try {
+      const json = await api('POST', '', {
+        action: 'review',
+        receipt_id: r.id,
+        approve,
+        by,
+        reason: approve ? null : reason,
+        sale_id: approve && link ? r.match_sale_id : null,
+        amount: approve && !link ? Number(amount) : null,
+      });
+      const pts = json?.receipt?.points;
+      onDone(approve ? `Approved: ${pts != null ? `${Number(pts).toLocaleString('en-IN')} points` : 'points'} for ${who(r)}` : `Rejected receipt ${r.bill_no}`);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : 'Could not save');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="bg-white rounded-xl border p-4 flex flex-col sm:flex-row gap-4 text-sm">
+      <div className="flex gap-2 sm:w-48 shrink-0">
+        {r.photo_urls.length === 0 ? (
+          <div className="w-full h-40 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-xs">No photo</div>
+        ) : (
+          r.photo_urls.map((u, i) => (
+            <a key={i} href={u} target="_blank" rel="noreferrer" className="block flex-1">
+              {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL */}
+              <img src={u} alt={`Receipt ${r.bill_no}`} className="w-full h-40 object-cover rounded-lg border" />
+            </a>
+          ))
+        )}
+      </div>
+      <div className="flex-1 space-y-2">
+        <div className="flex flex-wrap items-start gap-2">
+          <div className="flex-1">
+            <button onClick={() => onCustomer(r.user_id)} className="font-semibold text-gray-900 hover:underline">{who(r)}</button>
+            <div className="text-xs text-gray-500">+{r.phone} · sent {format(new Date(r.created_at), DATE_TIME)}</div>
+          </div>
+          {!pending && (
+            <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${r.status === 'approved' ? 'bg-lime-100 text-lime-900' : 'bg-red-50 text-red-800'}`}>
+              {r.status === 'approved' ? `Approved · +${Number(r.points ?? 0).toLocaleString('en-IN')}` : 'Rejected'}
+            </span>
+          )}
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <div><div className="text-xs text-gray-500">Bill no.</div><div className="font-mono font-semibold">{r.bill_no}</div></div>
+          <div><div className="text-xs text-gray-500">Date</div><div className="font-semibold">{format(new Date(r.bill_date), 'dd MMM yyyy')}</div></div>
+          <div>
+            <div className="text-xs text-gray-500">Amount</div>
+            <div className="font-semibold inline-flex items-center"><IndianRupee className="w-3 h-3" />{Number(r.amount).toLocaleString('en-IN')}</div>
+          </div>
+        </div>
+
+        {pending && (
+          r.match_sale_id ? (
+            <div className={`rounded-lg p-2 text-xs ${matchTaken ? 'bg-red-50 text-red-800' : amountDiffers ? 'bg-amber-50 text-amber-900' : 'bg-lime-50 text-lime-900'}`}>
+              {r.match_by_number ? 'Shop bill found' : 'Possible shop bill (same day and amount)'}:{' '}
+              <b>{r.match_bill_no}</b> · {r.match_date ? format(new Date(r.match_date), 'dd MMM yyyy') : ''} ·{' '}
+              <span className="inline-flex items-center"><IndianRupee className="w-3 h-3" />{Number(r.match_amount).toLocaleString('en-IN')}</span>
+              {r.match_phone ? ` · phone on bill ${r.match_phone}` : ''}
+              {matchTaken && ' · already gave points to another customer'}
+              {!matchTaken && amountDiffers && ' · amount differs from the receipt'}
+            </div>
+          ) : (
+            <div className="rounded-lg p-2 text-xs bg-gray-50 text-gray-600">
+              No shop bill with this number in the billing data yet. Check the photo, then approve with the amount you confirm.
+            </div>
+          )
+        )}
+        {r.status === 'rejected' && <div className="text-xs text-red-800">Reason: {r.reject_reason}</div>}
+        {!pending && r.reviewed_by && (
+          <div className="text-xs text-gray-500">By {r.reviewed_by}, {r.reviewed_at ? format(new Date(r.reviewed_at), DATE_TIME) : ''}</div>
+        )}
+
+        {pending && (
+          <div className="space-y-2 pt-1">
+            {mode === 'reject' ? (
+              <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why? The customer sees this"
+                className="w-full border rounded-lg px-3 py-2" />
+            ) : !canLink ? (
+              <label className="flex items-center gap-2 text-xs text-gray-600">
+                Amount to give points on
+                <input type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} className="w-28 border rounded-lg px-2 py-1.5 text-sm" />
+                <span>= {Math.floor(Number(amount || 0) * rate).toLocaleString('en-IN')} points</span>
+              </label>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <input value={by} onChange={(e) => setBy(e.target.value)} placeholder="Your name" className="w-36 border rounded-lg px-3 py-1.5" />
+              {mode === 'reject' ? (
+                <>
+                  <button onClick={() => setMode('idle')} className="px-3 py-1.5 rounded-lg text-gray-600">Back</button>
+                  <button
+                    onClick={() => review(false, false)} disabled={saving || reason.trim().length < 3 || !by.trim()}
+                    className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold disabled:opacity-40"
+                  >
+                    Reject
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    onClick={() => review(true, canLink)} disabled={saving || !by.trim() || (!canLink && !(Number(amount) > 0))}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gray-900 text-white font-semibold disabled:opacity-40"
+                  >
+                    <Check className="w-4 h-4" /> {canLink ? `Approve with bill ${r.match_bill_no}` : 'Approve'}
+                  </button>
+                  <button onClick={() => setMode('reject')} className="px-3 py-1.5 rounded-lg border text-red-700 font-semibold">Reject</button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -67,6 +67,8 @@ export default function PointsScreen() {
         </ThemedText>
       ) : null}
 
+      <Button title={t('pts.addReceipt')} icon="receipt-outline" variant="secondary" onPress={() => router.push('/receipts')} />
+
       {points && points.codes.length > 0 ? (
         <Appear index={1}>
           <Card>

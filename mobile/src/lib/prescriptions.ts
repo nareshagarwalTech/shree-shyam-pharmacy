@@ -10,7 +10,7 @@ export interface PickedImage {
  * storage paths. Order photos go in the user's root folder, locker files in
  * <uid>/records/ (the only place customers may delete from).
  */
-export async function uploadPrescriptions(userId: string, images: PickedImage[], folder?: 'records' | 'chat'): Promise<string[]> {
+export async function uploadPrescriptions(userId: string, images: PickedImage[], folder?: 'records' | 'chat' | 'receipts'): Promise<string[]> {
   const stamp = Date.now();
   const paths: string[] = [];
   for (const [i, img] of images.entries()) {

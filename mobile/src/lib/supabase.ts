@@ -342,3 +342,22 @@ export interface ReferralInfo {
   friends: { name: string; status: ReferralStatus; created_at: string; rewarded_at: string | null }[];
   earned: number;
 }
+
+/** A shop receipt sent for points (migration 042). */
+export type ReceiptStatus = 'pending' | 'approved' | 'rejected';
+export interface ReceiptClaim {
+  id: string;
+  bill_no: string;
+  bill_date: string;
+  amount: number;
+  photo_paths: string[];
+  status: ReceiptStatus;
+  points: number | null;
+  reject_reason: string | null;
+  created_at: string;
+}
+export interface ReceiptRules {
+  enabled: boolean;
+  max_age_days: number;
+  per_rupee: number;
+}

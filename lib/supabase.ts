@@ -716,6 +716,36 @@ export interface AppPointsHistoryRow {
   reward_code: string | null;
   referral_id: string | null;
   bill_no: string | null;
+  receipt_id?: string | null;
+}
+
+/** A customer's shop receipt claim (view app_receipt_queue, migration 042). */
+export interface AppReceiptClaim {
+  id: string;
+  user_id: string;
+  name: string | null;
+  phone: string;
+  bill_no: string;
+  bill_date: string;
+  amount: number;
+  photo_paths: string[];
+  photo_urls: string[];
+  status: 'pending' | 'approved' | 'rejected';
+  sale_id: string | null;
+  points: number | null;
+  reject_reason: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+  /** Best shop-bill match: same bill number, else same day and amount. */
+  match_sale_id: string | null;
+  match_bill_no: string | null;
+  match_date: string | null;
+  match_amount: number | null;
+  match_phone: string | null;
+  match_by_number: boolean | null;
+  /** Someone already earning points on the matched bill. */
+  match_points_owner: string | null;
 }
 
 /** One reward swap (view app_points_redemptions, migration 041). */
