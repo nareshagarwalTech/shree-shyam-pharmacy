@@ -78,6 +78,7 @@ interface PointsSettings {
   points_enabled: boolean;
   points_per_rupee: number;
   points_expiry_days: number;
+  points_counter_bills: boolean;
 }
 
 const toLocalInput = (iso: string | null) => (iso ? format(new Date(iso), "yyyy-MM-dd'T'HH:mm") : '');
@@ -144,7 +145,7 @@ export default function OffersPage() {
   const [groups, setGroups] = useState<Group[]>([]);
   const [cap, setCap] = useState(20);
   const [capDraft, setCapDraft] = useState('20');
-  const [points, setPoints] = useState<PointsSettings>({ points_enabled: true, points_per_rupee: 1, points_expiry_days: 365 });
+  const [points, setPoints] = useState<PointsSettings>({ points_enabled: true, points_per_rupee: 1, points_expiry_days: 365, points_counter_bills: true });
   const [pointsSummary, setPointsSummary] = useState<AppPointsSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -184,6 +185,7 @@ export default function OffersPage() {
           points_enabled: json.settings.points_enabled !== false,
           points_per_rupee: Number(json.settings.points_per_rupee),
           points_expiry_days: Number(json.settings.points_expiry_days),
+          points_counter_bills: json.settings.points_counter_bills !== false,
         });
       }
       setPointsSummary(json.points ?? null);
@@ -271,6 +273,7 @@ export default function OffersPage() {
         points_enabled: json.settings.points_enabled !== false,
         points_per_rupee: Number(json.settings.points_per_rupee),
         points_expiry_days: Number(json.settings.points_expiry_days),
+        points_counter_bills: json.settings.points_counter_bills !== false,
       });
       setToast({ message: 'Points settings saved', type: 'success' });
     } catch (e) {
@@ -679,9 +682,15 @@ function PointsCard({
         <div className="flex-1 min-w-[220px]">
           <div className="font-semibold text-gray-900">Loyalty points</div>
           <div className="text-gray-500">
-            Customers earn points on what they pay for app orders (not the delivery fee) and swap them for rewards.
+            Customers earn points on what they pay for app orders (not the delivery fee)
+            {settings.points_counter_bills ? ' and on shop-counter bills, matched to their app account by phone number,' : ''} and swap them for rewards.
           </div>
         </div>
+        <label className="flex items-center gap-2" title="Bills from the billing software earn for the app customer with the same phone number, from the day they joined the app">
+          <input type="checkbox" checked={settings.points_counter_bills} disabled={!settings.points_enabled}
+            onChange={(e) => onSave({ points_counter_bills: e.target.checked })} />
+          Counter bills earn too
+        </label>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={settings.points_enabled}
             onChange={(e) => onSave({ points_enabled: e.target.checked })} />

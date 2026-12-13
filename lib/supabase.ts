@@ -691,5 +691,7 @@ export interface AppSettings {
   points_enabled: boolean;
   points_per_rupee: number;
   points_expiry_days: number;
+  /** Shop-counter bills earn too (migration 037). */
+  points_counter_bills: boolean;
   updated_at: string;
 }

@@ -51,7 +51,7 @@ export default function PointsScreen() {
           </View>
           <ThemedText style={[styles.balance, { color: theme.onPrimary }]}>{formatPoints(points?.balance ?? 0)}</ThemedText>
           <ThemedText style={{ color: theme.onPrimary }}>
-            {t('pts.howEarn', { n: String(Number(points?.per_rupee ?? 1)) })}
+            {t(points?.counter_bills ? 'pts.howEarnShop' : 'pts.howEarn', { n: String(Number(points?.per_rupee ?? 1)) })}
           </ThemedText>
           {points && points.expiring_soon > 0 && nextExpiry ? (
             <ThemedText type="small" style={{ color: theme.onPrimary, opacity: 0.8 }}>
@@ -145,6 +145,7 @@ export default function PointsScreen() {
           {points ? (
             <ThemedText type="small" themeColor="textSecondary">
               {t('pts.rules', { days: String(points.expiry_days) })}
+              {points.counter_bills ? ` ${t('pts.rulesShop')}` : ''}
             </ThemedText>
           ) : null}
         </Card>
@@ -221,7 +222,11 @@ function HistoryRow({ entry }: { entry: PointsEntry }) {
   const t = useT();
   const theme = useTheme();
   const label =
-    entry.kind === 'earn'
+    entry.bill_no && entry.points > 0
+      ? t('pts.h.bill', { no: entry.bill_no })
+      : entry.bill_no
+        ? t('pts.h.billBack', { no: entry.bill_no })
+        : entry.kind === 'earn'
       ? t('pts.h.earn', { no: String(entry.order_no ?? '') })
       : entry.kind === 'redeem'
         ? t('pts.h.redeem', { title: entry.note ?? '' })

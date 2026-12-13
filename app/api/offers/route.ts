@@ -12,7 +12,7 @@ import type { AppOffer } from '@/lib/supabase';
  * GET   /api/offers               -> { offers (with uses), groups, settings }
  * POST  /api/offers  {...offer}   -> { offer }
  * PATCH /api/offers  { id, ...changes }  -> { offer }
- * PATCH /api/offers  { settings: { max_discount_percent?, points_enabled?, points_per_rupee?, points_expiry_days? } } -> { settings }
+ * PATCH /api/offers  { settings: { max_discount_percent?, points_enabled?, points_per_rupee?, points_expiry_days?, points_counter_bills? } } -> { settings }
  *
  * An offer with points_cost is a loyalty reward (migration 035): it has no
  * shared code; customers swap points for a personal code in the app.
@@ -25,7 +25,7 @@ import type { AppOffer } from '@/lib/supabase';
  * refused: only the manager login creates or sends offers.
  */
 
-const SETTINGS_COLUMNS = 'max_discount_percent, points_enabled, points_per_rupee, points_expiry_days';
+const SETTINGS_COLUMNS = 'max_discount_percent, points_enabled, points_per_rupee, points_expiry_days, points_counter_bills';
 
 function deny() {
   return NextResponse.json({ error: 'Manager login needed' }, { status: 401 });
@@ -162,7 +162,7 @@ export async function GET(req: Request) {
       };
     }),
     groups: groups.data ?? [],
-    settings: settings.data ?? { max_discount_percent: 20, points_enabled: true, points_per_rupee: 1, points_expiry_days: 365 },
+    settings: settings.data ?? { max_discount_percent: 20, points_enabled: true, points_per_rupee: 1, points_expiry_days: 365, points_counter_bills: true },
     // Null until migration 035 is applied.
     points: points.error ? null : points.data,
   });
@@ -209,6 +209,7 @@ export async function PATCH(req: Request) {
         changes.max_discount_percent = pct;
       }
       if ('points_enabled' in s) changes.points_enabled = s.points_enabled === true;
+      if ('points_counter_bills' in s) changes.points_counter_bills = s.points_counter_bills === true;
       if ('points_per_rupee' in s) {
         const p = num(s.points_per_rupee, { max: 100 });
         if (p == null) return bad('Enter points per rupee between 0 and 100');

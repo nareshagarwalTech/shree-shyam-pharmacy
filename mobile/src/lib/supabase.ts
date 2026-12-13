@@ -222,6 +222,8 @@ export interface PointsEntry {
   expires_at: string | null;
   note: string | null;
   order_no: number | null;
+  /** Shop-counter bill number when earned at the counter (migration 037). */
+  bill_no?: string | null;
 }
 
 export interface RewardCode {
@@ -239,6 +241,8 @@ export interface PointsInfo {
   enabled: boolean;
   per_rupee: number;
   expiry_days: number;
+  /** Migration 037: shop-counter bills earn too. */
+  counter_bills?: boolean;
   balance: number;
   expiring_soon: number;
   next_expiry: string | null;
