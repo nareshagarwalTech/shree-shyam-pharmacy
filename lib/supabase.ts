@@ -588,8 +588,24 @@ export interface AppOrder {
   coupon_code: string | null;
   /** Discount line, set when the pharmacist prices the order. */
   discount_amount: number;
+  /** Itemised estimate (migration 036); empty for a single-amount quote. */
+  estimate_items: AppEstimateItem[];
+  quoted_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface AppEstimateItem {
+  name: string;
+  qty: number;
+  unit_price: number;
+  /** False = not in stock; shown struck out and not charged. */
+  available: boolean;
+  medicine_id: string | null;
+  pack_size: string | null;
+  /** The requested medicine this line replaces, if any. */
+  substitute_for: string | null;
+  note: string | null;
 }
 
 export interface AppOrderItem {
@@ -605,6 +621,8 @@ export interface AppOrderItem {
 /** Shape returned by GET /api/online-orders. */
 export interface AppOrderWithFiles extends AppOrder {
   prescription_urls: string[];
+  /** Orders this customer has placed (cancelled ones excluded); null if unknown. */
+  customer_orders: number | null;
   offer: Pick<AppOffer, 'title' | 'discount_type' | 'discount_value' | 'max_discount' | 'min_order'> | null;
 }
 

@@ -15,7 +15,7 @@ import { OrderSteps } from '@/components/order-steps';
 import { useOrder } from '@/lib/orders';
 import { signedPrescriptionUrls } from '@/lib/prescriptions';
 import { useAppSettings } from '@/lib/settings';
-import { supabase, type AppOrder } from '@/lib/supabase';
+import { supabase, type AppOrder, type EstimateItem } from '@/lib/supabase';
 import { openUpiApp } from '@/lib/upi';
 import { openWhatsApp } from '@/lib/whatsapp';
 import { useT } from '@/lib/i18n';
@@ -133,6 +133,7 @@ export default function OrderDetailScreen() {
       {total != null ? (
         <Card>
           <SectionTitle icon="receipt" title={t('order.price')} />
+          {order.estimate_items?.length ? <EstimateLines items={order.estimate_items} /> : null}
           <Row label={t('home.medicines')} value={formatRupees(order.quoted_amount)} />
           {order.coupon_code && Number(order.discount_amount ?? 0) > 0 ? (
             <Row label={t('order.discount', { code: order.coupon_code })} value={`− ${formatRupees(order.discount_amount)}`} accent />
@@ -263,6 +264,53 @@ export default function OrderDetailScreen() {
   );
 }
 
+function EstimateLines({ items }: { items: EstimateItem[] }) {
+  const t = useT();
+  const theme = useTheme();
+  const missing = items.filter((it) => !it.available).length;
+  return (
+    <View style={[styles.lines, { borderColor: theme.border }]}>
+      {items.map((it, i) => {
+        const off = !it.available;
+        return (
+          <View key={`${it.name}-${i}`} style={styles.line}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <ThemedText
+                type="smallBold"
+                themeColor={off ? 'textSecondary' : 'text'}
+                style={off ? styles.struck : undefined}>
+                {it.name}
+                {it.pack_size ? ` · ${it.pack_size}` : ''}
+              </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {off ? t('est.unavailable') : t('est.qtyPrice', { qty: it.qty, price: formatRupees(it.unit_price) })}
+              </ThemedText>
+              {it.substitute_for ? (
+                <ThemedText type="small" themeColor="primary">
+                  {t('est.insteadOf', { name: it.substitute_for })}
+                </ThemedText>
+              ) : null}
+              {it.note ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {it.note}
+                </ThemedText>
+              ) : null}
+            </View>
+            <ThemedText type="small" themeColor={off ? 'textSecondary' : undefined} style={off ? styles.struck : undefined}>
+              {formatRupees(it.qty * it.unit_price)}
+            </ThemedText>
+          </View>
+        );
+      })}
+      {missing > 0 ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {t(missing === 1 ? 'est.missing_one' : 'est.missing_other', { count: missing })}
+        </ThemedText>
+      ) : null}
+    </View>
+  );
+}
+
 function Row({ label, value, bold, accent }: { label: string; value: string; bold?: boolean; accent?: boolean }) {
   return (
     <View style={styles.row}>
@@ -277,6 +325,9 @@ function Row({ label, value, bold, accent }: { label: string; value: string; bol
 }
 
 const styles = StyleSheet.create({
+  lines: { gap: Spacing.two, paddingBottom: Spacing.two, marginBottom: Spacing.one, borderBottomWidth: 1 },
+  line: { flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-start' },
+  struck: { textDecorationLine: 'line-through' },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
   upiRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   photoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },

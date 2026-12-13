@@ -82,8 +82,22 @@ export interface AppOrder {
   /** Migration 030: coupon used and the discount line set when priced. */
   coupon_code: string | null;
   discount_amount: number | null;
+  /** Migration 036: the pharmacist's itemised estimate. */
+  estimate_items?: EstimateItem[] | null;
+  quoted_at?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface EstimateItem {
+  name: string;
+  qty: number;
+  unit_price: number;
+  available: boolean;
+  medicine_id?: string | null;
+  pack_size?: string | null;
+  substitute_for?: string | null;
+  note?: string | null;
 }
 
 export interface AppSettings {

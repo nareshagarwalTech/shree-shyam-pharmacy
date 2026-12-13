@@ -441,6 +441,11 @@ export const en = {
   "pts.err.used_up": "All of this reward has been claimed.",
   "pts.err.already_used": "You've already claimed this reward.",
   "pts.err.not_enough_points": "You don't have enough points yet.",
+    'est.qtyPrice': '{qty} × {price}',
+    'est.unavailable': 'Not in stock right now',
+    'est.insteadOf': 'Same medicine, instead of {name}',
+    'est.missing_one': '1 item is not available and is not charged.',
+    'est.missing_other': '{count} items are not available and are not charged.',
 } as const;
 
 export type StringKey = keyof typeof en;
@@ -886,6 +891,11 @@ export const hi: Record<StringKey, string> = {
   "pts.err.used_up": "यह इनाम पूरा ले लिया गया है।",
   "pts.err.already_used": "आप यह इनाम पहले ही ले चुके हैं।",
   "pts.err.not_enough_points": "अभी आपके पास पर्याप्त पॉइंट नहीं हैं।",
+    'est.qtyPrice': '{qty} × {price}',
+    'est.unavailable': 'अभी स्टॉक में नहीं है',
+    'est.insteadOf': 'वही दवा, {name} की जगह',
+    'est.missing_one': '1 दवा उपलब्ध नहीं है, उसका पैसा नहीं लिया गया।',
+    'est.missing_other': '{count} दवाएँ उपलब्ध नहीं हैं, उनका पैसा नहीं लिया गया।',
 };
 
 export const te: Record<StringKey, string> = {
@@ -1329,4 +1339,9 @@ export const te: Record<StringKey, string> = {
   "pts.err.used_up": "ఈ రివార్డ్ మొత్తం తీసుకోబడింది.",
   "pts.err.already_used": "మీరు ఈ రివార్డ్‌ను ఇప్పటికే తీసుకున్నారు.",
   "pts.err.not_enough_points": "మీకు ఇంకా సరిపడా పాయింట్లు లేవు.",
+    'est.qtyPrice': '{qty} × {price}',
+    'est.unavailable': 'ప్రస్తుతం స్టాక్‌లో లేదు',
+    'est.insteadOf': 'అదే మందు, {name} బదులుగా',
+    'est.missing_one': '1 మందు అందుబాటులో లేదు, దానికి ఛార్జ్ లేదు.',
+    'est.missing_other': '{count} మందులు అందుబాటులో లేవు, వాటికి ఛార్జ్ లేదు.',
 };

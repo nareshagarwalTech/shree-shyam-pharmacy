@@ -1,34 +1,42 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { format } from 'date-fns';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { format, formatDistanceToNowStrict } from 'date-fns';
 import {
+  Bell,
+  BellOff,
   Bike,
   CheckCircle,
   Clock,
   FileImage,
   IndianRupee,
+  MapPin,
+  MessageSquare,
   RefreshCw,
-  Send,
+  Search,
   Settings,
   ShoppingBag,
-  Ticket,
   Store,
+  Ticket,
+  UserRound,
+  Volume2,
+  VolumeX,
   XCircle,
 } from 'lucide-react';
 
 import DashboardHeader from '@/components/DashboardHeader';
+import OrderEstimateEditor, { type EstimateMedicine, type EstimatePayload } from '@/components/OrderEstimateEditor';
 import PhoneLink from '@/components/PhoneLink';
 import Toast from '@/components/Toast';
 import { useAuth } from '@/components/AuthProvider';
-import { couponDiscount } from '@/lib/offers';
 import type { AppOrderStatus, AppOrderWithFiles, AppPaymentStatus, AppSettings } from '@/lib/supabase';
+import { useNewOrderAlerts } from '@/lib/useNewOrderAlerts';
 
 const STATUS_STYLE: Record<AppOrderStatus, { label: string; cls: string }> = {
-  placed: { label: 'New — needs price', cls: 'bg-amber-100 text-amber-800' },
-  quoted: { label: 'Price sent', cls: 'bg-blue-100 text-blue-800' },
-  confirmed: { label: 'Confirmed', cls: 'bg-emerald-100 text-emerald-800' },
-  ready: { label: 'Ready', cls: 'bg-emerald-100 text-emerald-800' },
+  placed: { label: 'New: needs estimate', cls: 'bg-amber-100 text-amber-800' },
+  quoted: { label: 'Estimate sent', cls: 'bg-blue-100 text-blue-800' },
+  confirmed: { label: 'Accepted: prepare', cls: 'bg-emerald-100 text-emerald-800' },
+  ready: { label: 'Ready for pickup', cls: 'bg-emerald-100 text-emerald-800' },
   out_for_delivery: { label: 'Out for delivery', cls: 'bg-indigo-100 text-indigo-800' },
   completed: { label: 'Completed', cls: 'bg-gray-100 text-gray-700' },
   cancelled: { label: 'Cancelled', cls: 'bg-red-100 text-red-700' },
@@ -36,33 +44,74 @@ const STATUS_STYLE: Record<AppOrderStatus, { label: string; cls: string }> = {
 
 const PAYMENT_STYLE: Record<AppPaymentStatus, { label: string; cls: string }> = {
   unpaid: { label: 'Unpaid', cls: 'text-gray-500' },
-  claimed: { label: 'Customer says paid — verify', cls: 'text-amber-700 font-semibold' },
+  claimed: { label: 'Customer says paid: verify', cls: 'text-amber-700 font-semibold' },
   paid: { label: 'Paid', cls: 'text-emerald-700 font-semibold' },
   refunded: { label: 'Refunded', cls: 'text-gray-500' },
 };
 
+type Tab = 'active' | 'new' | 'quoted' | 'verify' | 'prepare' | 'out' | 'completed' | 'cancelled';
+
+const TABS: { id: Tab; label: string; match: (o: AppOrderWithFiles) => boolean; count: (c: Record<string, number>) => number }[] = [
+  {
+    id: 'active', label: 'All open',
+    match: (o) => o.status !== 'completed' && o.status !== 'cancelled',
+    count: (c) => (c.placed ?? 0) + (c.quoted ?? 0) + (c.confirmed ?? 0) + (c.ready ?? 0) + (c.out_for_delivery ?? 0),
+  },
+  { id: 'new', label: 'New', match: (o) => o.status === 'placed', count: (c) => c.placed ?? 0 },
+  { id: 'quoted', label: 'Estimate sent', match: (o) => o.status === 'quoted', count: (c) => c.quoted ?? 0 },
+  {
+    id: 'verify', label: 'Verify payment',
+    match: (o) => o.payment_status === 'claimed' && o.status !== 'cancelled', count: (c) => c.claimed ?? 0,
+  },
+  { id: 'prepare', label: 'To prepare', match: (o) => o.status === 'confirmed', count: (c) => c.confirmed ?? 0 },
+  {
+    id: 'out', label: 'Ready / out',
+    match: (o) => o.status === 'ready' || o.status === 'out_for_delivery',
+    count: (c) => (c.ready ?? 0) + (c.out_for_delivery ?? 0),
+  },
+  { id: 'completed', label: 'Completed', match: (o) => o.status === 'completed', count: (c) => c.completed ?? 0 },
+  { id: 'cancelled', label: 'Cancelled', match: (o) => o.status === 'cancelled', count: (c) => c.cancelled ?? 0 },
+];
+
 type Patch = Partial<{
   status: AppOrderStatus;
   payment_status: AppPaymentStatus;
-  quoted_amount: number | string | null;
-  delivery_fee: number | string | null;
-  staff_note: string | null;
   cancel_reason: string | null;
-  discount_amount: number | string | null;
-}>;
+}> | EstimatePayload;
+
+const POLL_MS = 15_000;
+
+function totalOf(o: AppOrderWithFiles): number | null {
+  if (o.quoted_amount == null) return null;
+  return Number(o.quoted_amount) - Number(o.discount_amount ?? 0) + Number(o.delivery_fee ?? 0);
+}
+
+function Money({ value, className }: { value: number; className?: string }) {
+  return (
+    <span className={`inline-flex items-center tabular-nums ${className ?? ''}`}>
+      <IndianRupee className="w-3.5 h-3.5" />
+      {value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+    </span>
+  );
+}
 
 export default function OnlineOrdersPage() {
   const { token, logout } = useAuth();
-  const [view, setView] = useState<'open' | 'all'>('open');
   const [orders, setOrders] = useState<AppOrderWithFiles[]>([]);
+  const [counts, setCounts] = useState<Record<string, number>>({});
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+  const [tab, setTab] = useState<Tab>('active');
+  const [query, setQuery] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   const api = useCallback(
-    async (method: 'GET' | 'PATCH', body?: unknown, query = '') => {
-      const res = await fetch(`/api/online-orders${query}`, {
+    async (method: 'GET' | 'PATCH', body?: unknown, qs = '') => {
+      const res = await fetch(`/api/online-orders${qs}`, {
         method,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token ?? ''}` },
         body: body ? JSON.stringify(body) : undefined,
@@ -81,29 +130,72 @@ export default function OnlineOrdersPage() {
 
   const load = useCallback(async () => {
     try {
-      const json = await api('GET', undefined, `?view=${view}`);
+      const json = await api('GET', undefined, '?view=all');
       setOrders(json.orders ?? []);
+      setCounts(json.counts ?? {});
       setSettings(json.settings ?? null);
+      setLoaded(true);
     } catch (e) {
       setToast({ message: e instanceof Error ? e.message : 'Could not load orders', type: 'error' });
     } finally {
       setLoading(false);
     }
-  }, [api, view]);
+  }, [api]);
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 30_000);
+    const t = setInterval(load, POLL_MS);
     return () => clearInterval(t);
   }, [load]);
 
-  const update = async (id: string, patch: Patch, success: string) => {
+  const openOrder = useCallback((id: string) => {
+    setTab('active');
+    setSelectedId(id);
+  }, []);
+  const alerts = useNewOrderAlerts(orders, loaded, openOrder);
+
+  const searchMedicines = useCallback(
+    async (q: string): Promise<EstimateMedicine[]> => (await api('GET', undefined, `?medicines=${encodeURIComponent(q)}`)).medicines ?? [],
+    [api],
+  );
+
+  const visible = useMemo(() => {
+    const t = TABS.find((x) => x.id === tab)!;
+    const q = query.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (!t.match(o)) return false;
+      if (!q) return true;
+      const hay = [
+        `#${o.order_no}`, String(o.order_no), o.contact_name, o.contact_phone, o.items_text, o.coupon_code,
+        ...(o.items ?? []).map((i) => i.name),
+      ].filter(Boolean).join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+  }, [orders, tab, query]);
+
+  // Oldest new order first in the "New" tab: serve in arrival order.
+  const list = tab === 'new' ? [...visible].reverse() : visible;
+  const selected = orders.find((o) => o.id === selectedId) ?? list[0] ?? null;
+
+  const selectedKey = selected?.id;
+  const { markSeen } = alerts;
+  useEffect(() => {
+    if (selectedKey) markSeen(selectedKey);
+  }, [selectedKey, markSeen]);
+
+  const update = async (id: string, patch: Patch, success: string): Promise<boolean> => {
+    setBusy(true);
     try {
       const { order } = await api('PATCH', { id, ...patch });
       setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, ...order } : o)));
       setToast({ message: success, type: 'success' });
+      load();
+      return true;
     } catch (e) {
       setToast({ message: e instanceof Error ? e.message : 'Update failed', type: 'error' });
+      return false;
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -117,64 +209,133 @@ export default function OnlineOrdersPage() {
     }
   };
 
-  const newCount = orders.filter((o) => o.status === 'placed').length;
-  const verifyCount = orders.filter((o) => o.payment_status === 'claimed').length;
-
   return (
     <div className="min-h-screen bg-gray-50">
       <DashboardHeader />
-      <main className="max-w-5xl mx-auto px-4 py-6 space-y-4">
+      <main className="max-w-7xl mx-auto px-4 py-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
               <ShoppingBag className="w-6 h-6 text-emerald-600" /> Online Orders
             </h1>
-            <p className="text-sm text-gray-500">
-              Orders from the customer app. {newCount} need a price · {verifyCount} payments to verify
+            <p className="text-sm text-gray-500 flex items-center gap-1.5">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+              </span>
+              Live: checks for new app orders every 15 seconds while this page is open
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex rounded-lg bg-gray-200 p-0.5 text-sm">
-              {(['open', 'all'] as const).map((v) => (
-                <button
-                  key={v}
-                  onClick={() => {
-                    setLoading(true);
-                    setView(v);
-                  }}
-                  className={`px-3 py-1.5 rounded-md ${view === v ? 'bg-white shadow font-semibold' : 'text-gray-600'}`}>
-                  {v === 'open' ? 'Open' : 'All'}
-                </button>
-              ))}
-            </div>
+            <button
+              onClick={() => alerts.setSound(!alerts.sound)}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-white border hover:bg-gray-50 text-sm"
+              title={alerts.sound ? 'Mute the new-order sound' : 'Play a sound for new orders'}
+            >
+              {alerts.sound ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+              {alerts.sound ? 'Sound on' : 'Sound off'}
+            </button>
+            {alerts.notify === 'default' ? (
+              <button
+                onClick={alerts.askNotify}
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-amber-500 text-white text-sm font-semibold"
+              >
+                <Bell className="w-4 h-4" /> Turn on desktop alerts
+              </button>
+            ) : alerts.notify === 'granted' ? (
+              <span className="inline-flex items-center gap-1 px-3 py-2 text-sm text-emerald-700">
+                <Bell className="w-4 h-4" /> Desktop alerts on
+              </span>
+            ) : alerts.notify === 'denied' ? (
+              <span className="inline-flex items-center gap-1 px-3 py-2 text-sm text-gray-500" title="Allow notifications for this site in the browser settings">
+                <BellOff className="w-4 h-4" /> Desktop alerts blocked
+              </span>
+            ) : null}
             <button onClick={load} className="p-2 rounded-lg bg-white border hover:bg-gray-50" title="Refresh">
               <RefreshCw className="w-4 h-4" />
             </button>
-            <button
-              onClick={() => setShowSettings((s) => !s)}
-              className="p-2 rounded-lg bg-white border hover:bg-gray-50"
-              title="App settings">
+            <button onClick={() => setShowSettings((s) => !s)} className="p-2 rounded-lg bg-white border hover:bg-gray-50" title="App settings">
               <Settings className="w-4 h-4" />
             </button>
           </div>
         </div>
 
+        {alerts.fresh.length > 0 ? (
+          <button
+            onClick={() => openOrder(alerts.fresh[0])}
+            className="w-full flex items-center gap-2 rounded-xl bg-amber-500 text-white px-4 py-3 text-left font-semibold shadow animate-pulse"
+          >
+            <Bell className="w-5 h-5" />
+            {alerts.fresh.length === 1 ? '1 new order just came in.' : `${alerts.fresh.length} new orders just came in.`} Open it
+          </button>
+        ) : null}
+
         {(showSettings || (settings && !settings.upi_id)) && settings ? (
           <SettingsCard settings={settings} onSave={saveSettings} />
         ) : null}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap gap-1">
+            {TABS.map((t) => {
+              const n = t.count(counts);
+              const hot = (t.id === 'new' || t.id === 'verify') && n > 0;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => {
+                    setTab(t.id);
+                    setSelectedId(null);
+                  }}
+                  className={`px-3 py-1.5 rounded-full text-sm border ${
+                    tab === t.id ? 'bg-gray-900 text-white border-gray-900' : 'bg-white hover:bg-gray-50'
+                  }`}
+                >
+                  {t.label}
+                  <span
+                    className={`ml-1.5 text-xs px-1.5 rounded-full ${
+                      hot ? 'bg-amber-500 text-white' : tab === t.id ? 'bg-white/20' : 'bg-gray-100 text-gray-600'
+                    }`}
+                  >
+                    {n}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <label className="ml-auto relative">
+            <Search className="w-4 h-4 text-gray-400 absolute left-2.5 top-2.5" />
+            <input
+              value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Order no, name, phone, medicine"
+              className="pl-8 pr-3 py-2 border rounded-lg text-sm w-64 bg-white"
+            />
+          </label>
+        </div>
 
         {loading ? (
           <div className="flex justify-center py-12">
             <div className="spinner" />
           </div>
-        ) : orders.length === 0 ? (
-          <div className="bg-white rounded-xl border p-10 text-center text-gray-500">
-            No {view === 'open' ? 'open ' : ''}online orders yet.
-          </div>
+        ) : list.length === 0 ? (
+          <div className="bg-white rounded-xl border p-10 text-center text-gray-500">No orders here.</div>
         ) : (
-          orders.map((o) => (
-            <OrderCard key={o.id} order={o} onUpdate={update} discountCap={Number(settings?.max_discount_percent ?? 20)} />
-          ))
+          <div className="grid lg:grid-cols-[340px_1fr] gap-4 items-start">
+            <ul className="bg-white rounded-xl border divide-y overflow-hidden lg:max-h-[calc(100vh-220px)] lg:overflow-y-auto">
+              {list.map((o) => (
+                <OrderRow
+                  key={o.id} order={o} active={selected?.id === o.id} fresh={alerts.fresh.includes(o.id)}
+                  onClick={() => setSelectedId(o.id)}
+                />
+              ))}
+            </ul>
+            {selected ? (
+              <OrderDetail
+                key={`${selected.id}-${selected.quoted_at ?? ''}`}
+                order={selected} settings={settings} busy={busy}
+                onUpdate={(patch, msg) => update(selected.id, patch, msg)}
+                searchMedicines={searchMedicines}
+              />
+            ) : null}
+          </div>
         )}
       </main>
       {toast ? <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} /> : null}
@@ -182,194 +343,212 @@ export default function OnlineOrdersPage() {
   );
 }
 
-function OrderCard({
+function OrderRow({ order, active, fresh, onClick }: { order: AppOrderWithFiles; active: boolean; fresh: boolean; onClick: () => void }) {
+  const st = STATUS_STYLE[order.status];
+  const total = totalOf(order);
+  const rx = order.prescription_paths.length > 0 || order.items?.some((i) => i.rx_required);
+  const lines = order.items?.length ? order.items.map((i) => `${i.qty} × ${i.name}`).join(', ') : order.items_text ?? 'Prescription only';
+  return (
+    <li>
+      <button
+        onClick={onClick}
+        className={`w-full text-left px-3 py-2.5 space-y-1 ${active ? 'bg-emerald-50 border-l-4 border-emerald-500' : 'hover:bg-gray-50 border-l-4 border-transparent'}`}
+      >
+        <div className="flex items-center gap-2">
+          <span className="font-bold text-gray-900">#{order.order_no}</span>
+          {fresh ? <span className="text-[10px] px-1.5 rounded-full bg-amber-500 text-white font-bold">NEW</span> : null}
+          <span className={`text-[11px] px-1.5 py-0.5 rounded-full ${st.cls}`}>{st.label}</span>
+          <span className="ml-auto text-xs text-gray-500">
+            {formatDistanceToNowStrict(new Date(order.created_at), { addSuffix: true })}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 text-sm">
+          <span className="truncate">{order.contact_name || 'Customer'}</span>
+          {order.fulfilment === 'delivery' ? <Bike className="w-3.5 h-3.5 text-gray-400" /> : <Store className="w-3.5 h-3.5 text-gray-400" />}
+          {rx ? <span className="text-[10px] px-1 rounded bg-red-100 text-red-700 font-semibold">Rx</span> : null}
+          {order.coupon_code ? <Ticket className="w-3.5 h-3.5 text-lime-600" /> : null}
+          {order.payment_status === 'claimed' ? <span className="text-[10px] px-1 rounded bg-amber-100 text-amber-800 font-semibold">Verify UPI</span> : null}
+          <span className="ml-auto font-semibold">{total != null ? <Money value={total} /> : <span className="text-gray-400 text-xs">no price yet</span>}</span>
+        </div>
+        <div className="text-xs text-gray-500 truncate">{lines}</div>
+      </button>
+    </li>
+  );
+}
+
+function OrderDetail({
   order,
+  settings,
+  busy,
   onUpdate,
-  discountCap,
+  searchMedicines,
 }: {
   order: AppOrderWithFiles;
-  onUpdate: (id: string, patch: Patch, success: string) => Promise<void>;
-  discountCap: number;
+  settings: AppSettings | null;
+  busy: boolean;
+  onUpdate: (patch: Patch, success: string) => Promise<boolean>;
+  searchMedicines: (q: string) => Promise<EstimateMedicine[]>;
 }) {
-  const [amount, setAmount] = useState(order.quoted_amount?.toString() ?? '');
-  const [fee, setFee] = useState(order.delivery_fee?.toString() ?? '0');
-  const [note, setNote] = useState(order.staff_note ?? '');
-  // Empty = give the full coupon discount for the amount entered.
-  const [discount, setDiscount] = useState(
-    order.coupon_code && order.quoted_amount != null ? Number(order.discount_amount ?? 0).toString() : '',
-  );
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  const run = async (patch: Patch, success: string) => {
-    setBusy(true);
-    await onUpdate(order.id, patch, success);
-    setBusy(false);
-  };
-
+  const [editing, setEditing] = useState(order.status === 'placed');
   const st = STATUS_STYLE[order.status];
   const pay = PAYMENT_STYLE[order.payment_status];
-  const discountGiven = Number(order.discount_amount ?? 0);
-  const total = order.quoted_amount != null
-    ? Number(order.quoted_amount) - discountGiven + Number(order.delivery_fee ?? 0)
-    : null;
-  const maxDiscount = order.offer && amount !== '' ? couponDiscount(order.offer, Number(amount), discountCap) : 0;
+  const total = totalOf(order);
   const closed = order.status === 'completed' || order.status === 'cancelled';
   const canQuote = order.status === 'placed' || order.status === 'quoted';
+  const discount = Number(order.discount_amount ?? 0);
+  const n = order.customer_orders;
 
   return (
-    <div className="bg-white rounded-xl border shadow-sm p-4 space-y-3">
+    <section className="bg-white rounded-xl border shadow-sm p-4 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="flex items-center gap-2">
-            <span className="font-bold text-gray-900">#{order.order_no}</span>
+            <h2 className="text-xl font-bold text-gray-900">Order #{order.order_no}</h2>
             <span className={`text-xs px-2 py-0.5 rounded-full ${st.cls}`}>{st.label}</span>
           </div>
-          <div className="text-sm text-gray-700 mt-1">
-            {order.contact_name || 'Customer'} ·{' '}
-            {order.contact_phone ? <PhoneLink phone={order.contact_phone} compact /> : null}
+          <div className="text-xs text-gray-500 mt-1 flex flex-wrap gap-x-3">
+            <span className="inline-flex items-center gap-1"><Clock className="w-3 h-3" /> Placed {format(new Date(order.created_at), 'dd MMM yyyy, h:mm a')}</span>
+            {order.quoted_at ? <span>Estimate {format(new Date(order.quoted_at), 'dd MMM, h:mm a')}</span> : null}
           </div>
         </div>
-        <div className="text-right text-xs text-gray-500 space-y-1">
-          <div className="flex items-center gap-1 justify-end">
-            <Clock className="w-3 h-3" /> {format(new Date(order.created_at), 'dd MMM yyyy, h:mm a')}
-          </div>
-          <div className="flex items-center gap-1 justify-end">
-            {order.fulfilment === 'delivery' ? <Bike className="w-3 h-3" /> : <Store className="w-3 h-3" />}
+        <div className="text-sm text-right">
+          <div className="inline-flex items-center gap-1">
+            {order.fulfilment === 'delivery' ? <Bike className="w-4 h-4" /> : <Store className="w-4 h-4" />}
             {order.fulfilment === 'delivery' ? 'Home delivery' : 'Store pickup'} · {order.payment_method === 'upi' ? 'UPI' : 'Cash'}
+          </div>
+          <div className={`text-sm ${pay.cls}`}>
+            {pay.label}
+            {order.upi_ref ? ` · UTR ${order.upi_ref}` : ''}
           </div>
         </div>
       </div>
 
-      {order.items?.length ? (
-        <ul className="text-sm bg-gray-50 rounded-lg p-3 space-y-1">
-          {order.items.map((it, i) => (
-            <li key={`${it.medicine_id ?? it.name}-${i}`} className="flex flex-wrap items-center gap-2">
-              <span className="font-medium">{it.qty} × {it.name}</span>
-              {it.pack_size ? <span className="text-gray-500">({it.pack_size})</span> : null}
-              {it.rx_required ? (
-                <span className="text-[11px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-semibold">Rx</span>
-              ) : null}
-              {it.unit_price != null ? (
-                <span className="ml-auto inline-flex items-center text-gray-600">
-                  <IndianRupee className="w-3 h-3" />
-                  {(Number(it.unit_price) * it.qty).toFixed(2)}
-                </span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {order.items_text ? (
-        <pre className="whitespace-pre-wrap font-sans text-sm bg-gray-50 rounded-lg p-3">{order.items_text}</pre>
-      ) : null}
+      <div className="grid sm:grid-cols-2 gap-3">
+        <div className="rounded-lg bg-gray-50 p-3 text-sm space-y-1">
+          <div className="flex items-center gap-2 font-semibold text-gray-900">
+            <UserRound className="w-4 h-4" /> {order.contact_name || 'Customer'}
+            {n != null ? (
+              <span className={`text-[11px] px-1.5 rounded-full font-medium ${n <= 1 ? 'bg-lime-100 text-lime-900' : 'bg-gray-200 text-gray-700'}`}>
+                {n <= 1 ? 'First order' : `${n} orders`}
+              </span>
+            ) : null}
+          </div>
+          {order.contact_phone ? <PhoneLink phone={order.contact_phone} /> : null}
+          {order.delivery_address ? (
+            <div className="flex gap-1 text-gray-600"><MapPin className="w-4 h-4 shrink-0 mt-0.5" /> {order.delivery_address}</div>
+          ) : null}
+          {order.customer_note ? (
+            <div className="flex gap-1 text-gray-600"><MessageSquare className="w-4 h-4 shrink-0 mt-0.5" /> {order.customer_note}</div>
+          ) : null}
+        </div>
+        <div className="rounded-lg bg-gray-50 p-3 text-sm space-y-1">
+          <div className="font-semibold text-gray-900">Customer asked for</div>
+          {order.items?.length ? (
+            <ul className="space-y-0.5">
+              {order.items.map((it, i) => (
+                <li key={`${it.medicine_id ?? it.name}-${i}`} className="flex items-center gap-2">
+                  <span>{it.qty} × {it.name}</span>
+                  {it.rx_required ? <span className="text-[10px] px-1 rounded bg-red-100 text-red-700 font-semibold">Rx</span> : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {order.items_text ? <pre className="whitespace-pre-wrap font-sans text-gray-700">{order.items_text}</pre> : null}
+          {!order.items?.length && !order.items_text ? <div className="text-gray-500">See the prescription.</div> : null}
+          {order.coupon_code ? (
+            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-lime-100 text-lime-900 font-semibold text-xs mt-1">
+              <Ticket className="w-3.5 h-3.5" /> {order.coupon_code}{order.offer ? ` · ${order.offer.title}` : ''}
+            </div>
+          ) : null}
+        </div>
+      </div>
+
       {order.prescription_urls.length > 0 ? (
-        <div className="flex flex-wrap gap-2">
-          {order.prescription_urls.map((u, i) => (
-            <a key={u} href={u} target="_blank" rel="noreferrer" className="block" title={`Prescription ${i + 1}`}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={u} alt={`Prescription ${i + 1}`} className="w-24 h-32 object-cover rounded-lg border" />
-            </a>
-          ))}
+        <div>
+          <div className="text-sm font-semibold text-gray-900 mb-1.5">Prescription</div>
+          <div className="flex flex-wrap gap-2">
+            {order.prescription_urls.map((u, i) => (
+              <a key={u} href={u} target="_blank" rel="noreferrer" className="block group" title={`Open prescription ${i + 1} full size`}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={u} alt={`Prescription ${i + 1}`} className="w-36 h-48 object-cover rounded-lg border group-hover:ring-2 ring-emerald-400" />
+              </a>
+            ))}
+          </div>
         </div>
       ) : order.prescription_paths.length > 0 ? (
         <div className="text-xs text-gray-500 flex items-center gap-1">
-          <FileImage className="w-3 h-3" /> {order.prescription_paths.length} file(s) — could not load preview
-        </div>
-      ) : null}
-      {order.customer_note ? <p className="text-sm text-gray-600">Customer note: {order.customer_note}</p> : null}
-      {order.delivery_address ? <p className="text-sm text-gray-600">Deliver to: {order.delivery_address}</p> : null}
-      {order.coupon_code ? (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-lime-100 text-lime-900 font-semibold">
-            <Ticket className="w-3.5 h-3.5" /> {order.coupon_code}
-          </span>
-          {order.offer ? <span className="text-gray-600">{order.offer.title}</span> : null}
-          {discountGiven > 0 ? (
-            <span className="inline-flex items-center text-emerald-700 font-semibold">
-              − <IndianRupee className="w-3 h-3" />{discountGiven.toFixed(2)} discount
-            </span>
-          ) : null}
+          <FileImage className="w-3 h-3" /> {order.prescription_paths.length} file(s): could not load preview
         </div>
       ) : null}
 
-      {canQuote ? (
-        <div className={`grid grid-cols-1 gap-2 items-end ${order.coupon_code ? 'sm:grid-cols-[1fr_1fr_1fr_2fr_auto]' : 'sm:grid-cols-[1fr_1fr_2fr_auto]'}`}>
-          <label className="text-xs text-gray-600">
-            Medicines amount
-            <input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)}
-              className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" />
-          </label>
-          {order.coupon_code ? (
-            <label className="text-xs text-gray-600">
-              Coupon discount {amount !== '' ? <span className="text-gray-400">(max {maxDiscount.toFixed(2)})</span> : null}
-              <input type="number" min="0" step="0.01" value={discount} placeholder={amount !== '' ? maxDiscount.toFixed(2) : 'auto'}
-                onChange={(e) => setDiscount(e.target.value)}
-                className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" />
-            </label>
-          ) : null}
-          <label className="text-xs text-gray-600">
-            Delivery fee
-            <input type="number" min="0" step="1" value={fee} onChange={(e) => setFee(e.target.value)}
-              className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" />
-          </label>
-          <label className="text-xs text-gray-600">
-            Note to customer (substitutions, out of stock…)
-            <input value={note} onChange={(e) => setNote(e.target.value)}
-              className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" />
-          </label>
-          <button
-            disabled={busy || amount === ''}
-            onClick={() =>
-              run(
-                {
-                  status: 'quoted',
-                  quoted_amount: amount,
-                  delivery_fee: fee || 0,
-                  staff_note: note || null,
-                  ...(order.coupon_code && discount !== '' ? { discount_amount: discount } : {}),
-                },
-                `Price sent for #${order.order_no}`,
-              )
-            }
-            className="inline-flex items-center justify-center gap-1 bg-emerald-600 text-white rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-50">
-            <Send className="w-4 h-4" /> {order.status === 'quoted' ? 'Update price' : 'Send price'}
-          </button>
-        </div>
+      {canQuote && editing ? (
+        <OrderEstimateEditor
+          order={order} settings={settings} busy={busy} searchMedicines={searchMedicines}
+          onSend={(payload) => onUpdate(payload, `Estimate sent for #${order.order_no}`)}
+        />
       ) : total != null ? (
-        <div className="flex items-center gap-1 text-sm font-semibold">
-          <IndianRupee className="w-4 h-4" /> {total.toFixed(2)}
-          {order.staff_note ? <span className="font-normal text-gray-500 ml-2">· {order.staff_note}</span> : null}
+        <div className="rounded-xl border p-3 space-y-2">
+          <div className="flex items-center justify-between">
+            <h3 className="font-semibold text-gray-900">Estimate</h3>
+            {canQuote ? (
+              <button onClick={() => setEditing(true)} className="text-sm text-emerald-700 font-medium hover:underline">
+                Change estimate
+              </button>
+            ) : null}
+          </div>
+          {order.estimate_items?.length ? (
+            <ul className="text-sm space-y-1">
+              {order.estimate_items.map((l, i) => (
+                <li key={`${l.name}-${i}`} className={`flex gap-2 ${l.available ? '' : 'text-gray-400 line-through'}`}>
+                  <span>{l.qty} × {l.name}</span>
+                  {l.substitute_for ? <span className="text-xs text-blue-700 no-underline">(instead of {l.substitute_for})</span> : null}
+                  {!l.available ? <span className="text-xs no-underline">not available</span> : null}
+                  <span className="ml-auto tabular-nums">{(l.qty * l.unit_price).toFixed(2)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <div className="text-sm border-t pt-2 space-y-0.5">
+            <div className="flex justify-between"><span className="text-gray-600">Medicines</span><Money value={Number(order.quoted_amount)} /></div>
+            {discount > 0 ? <div className="flex justify-between text-emerald-700"><span>Coupon {order.coupon_code}</span><span>− <Money value={discount} /></span></div> : null}
+            {Number(order.delivery_fee ?? 0) > 0 ? <div className="flex justify-between"><span className="text-gray-600">Delivery</span><Money value={Number(order.delivery_fee)} /></div> : null}
+            <div className="flex justify-between font-bold"><span>Customer pays</span><Money value={total} /></div>
+          </div>
+          {order.staff_note ? <p className="text-sm text-gray-600">Note sent: {order.staff_note}</p> : null}
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2 pt-1 border-t">
-        <span className={`text-sm ${pay.cls}`}>
-          {pay.label}
-          {order.upi_ref ? ` · UTR ${order.upi_ref}` : ''}
-        </span>
-        <div className="flex-1" />
+      {order.cancel_reason && order.status === 'cancelled' ? (
+        <p className="text-sm text-red-700">Cancelled: {order.cancel_reason}</p>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-2 pt-3 border-t">
         {order.payment_status !== 'paid' && total != null && !closed ? (
-          <ActionButton busy={busy} onClick={() => run({ payment_status: 'paid' }, `#${order.order_no} marked paid`)}>
-            <CheckCircle className="w-4 h-4" /> {order.payment_status === 'claimed' ? 'Verified — mark paid' : 'Mark paid'}
+          <ActionButton busy={busy} onClick={() => onUpdate({ payment_status: 'paid' }, `#${order.order_no} marked paid`)}>
+            <CheckCircle className="w-4 h-4" /> {order.payment_status === 'claimed' ? 'UTR checked: mark paid' : 'Mark paid'}
           </ActionButton>
         ) : null}
+        {order.status === 'quoted' ? (
+          <span className="text-sm text-gray-500">Waiting for the customer to accept the estimate.</span>
+        ) : null}
         {order.status === 'confirmed' && order.fulfilment === 'pickup' ? (
-          <ActionButton busy={busy} onClick={() => run({ status: 'ready' }, `#${order.order_no} ready for pickup`)}>
+          <ActionButton busy={busy} onClick={() => onUpdate({ status: 'ready' }, `#${order.order_no} ready for pickup`)}>
             <Store className="w-4 h-4" /> Ready for pickup
           </ActionButton>
         ) : null}
         {order.status === 'confirmed' && order.fulfilment === 'delivery' ? (
-          <ActionButton busy={busy} onClick={() => run({ status: 'out_for_delivery' }, `#${order.order_no} out for delivery`)}>
+          <ActionButton busy={busy} onClick={() => onUpdate({ status: 'out_for_delivery' }, `#${order.order_no} out for delivery`)}>
             <Bike className="w-4 h-4" /> Out for delivery
           </ActionButton>
         ) : null}
         {order.status === 'ready' || order.status === 'out_for_delivery' ? (
-          <ActionButton busy={busy} onClick={() => run({ status: 'completed' }, `#${order.order_no} completed`)}>
+          <ActionButton busy={busy} onClick={() => onUpdate({ status: 'completed' }, `#${order.order_no} completed`)}>
             <CheckCircle className="w-4 h-4" /> Completed
           </ActionButton>
         ) : null}
+        <div className="flex-1" />
         {!closed && !cancelling ? (
           <button onClick={() => setCancelling(true)} className="text-sm text-red-600 px-2 py-1.5 hover:underline">
             Cancel order
@@ -379,45 +558,30 @@ function OrderCard({
       {cancelling ? (
         <div className="flex flex-wrap gap-2 items-center">
           <input
-            autoFocus
-            placeholder="Reason shown to customer (e.g. medicine not available)"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            className="flex-1 min-w-[240px] border rounded-lg px-2 py-1.5 text-sm"
+            autoFocus placeholder="Reason shown to customer (e.g. medicine not available)" value={reason}
+            onChange={(e) => setReason(e.target.value)} className="flex-1 min-w-[240px] border rounded-lg px-2 py-1.5 text-sm"
           />
           <ActionButton
-            danger
-            busy={busy}
-            onClick={() => run({ status: 'cancelled', cancel_reason: reason || 'Cancelled by pharmacy' }, `#${order.order_no} cancelled`)}>
+            danger busy={busy}
+            onClick={() => onUpdate({ status: 'cancelled', cancel_reason: reason || 'Cancelled by pharmacy' }, `#${order.order_no} cancelled`)}
+          >
             <XCircle className="w-4 h-4" /> Confirm cancel
           </ActionButton>
-          <button onClick={() => setCancelling(false)} className="text-sm text-gray-500 px-2">
-            Keep order
-          </button>
+          <button onClick={() => setCancelling(false)} className="text-sm text-gray-500 px-2">Keep order</button>
         </div>
       ) : null}
-    </div>
+    </section>
   );
 }
 
-function ActionButton({
-  children,
-  onClick,
-  busy,
-  danger,
-}: {
-  children: React.ReactNode;
-  onClick: () => void;
-  busy?: boolean;
-  danger?: boolean;
-}) {
+function ActionButton({ children, onClick, busy, danger }: { children: React.ReactNode; onClick: () => void; busy?: boolean; danger?: boolean }) {
   return (
     <button
-      disabled={busy}
-      onClick={onClick}
+      disabled={busy} onClick={onClick}
       className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-semibold border disabled:opacity-50 ${
         danger ? 'border-red-300 text-red-700 hover:bg-red-50' : 'border-emerald-300 text-emerald-800 hover:bg-emerald-50'
-      }`}>
+      }`}
+    >
       {children}
     </button>
   );
@@ -427,6 +591,7 @@ function SettingsCard({ settings, onSave }: { settings: AppSettings; onSave: (p:
   const [upi, setUpi] = useState(settings.upi_id ?? '');
   const [payee, setPayee] = useState(settings.upi_payee_name ?? '');
   const [hours, setHours] = useState(settings.store_hours ?? '');
+  const [fee, setFee] = useState(settings.delivery_fee != null ? String(settings.delivery_fee) : '');
   const [open, setOpen] = useState(settings.ordering_open);
 
   return (
@@ -434,24 +599,23 @@ function SettingsCard({ settings, onSave }: { settings: AppSettings; onSave: (p:
       <h2 className="font-semibold text-gray-900 flex items-center gap-2">
         <Settings className="w-4 h-4" /> Customer app settings
       </h2>
-      {!settings.upi_id ? (
-        <p className="text-sm text-amber-700">Add the pharmacy&apos;s UPI ID so customers can pay from the app.</p>
-      ) : null}
-      <div className="grid sm:grid-cols-3 gap-2">
+      {!settings.upi_id ? <p className="text-sm text-amber-700">Add the pharmacy&apos;s UPI ID so customers can pay from the app.</p> : null}
+      <div className="grid sm:grid-cols-4 gap-2">
         <label className="text-xs text-gray-600">
           UPI ID
-          <input value={upi} onChange={(e) => setUpi(e.target.value)} placeholder="name@okhdfcbank"
-            className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" />
+          <input value={upi} onChange={(e) => setUpi(e.target.value)} placeholder="name@okhdfcbank" className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" />
         </label>
         <label className="text-xs text-gray-600">
           Payee name
-          <input value={payee} onChange={(e) => setPayee(e.target.value)}
-            className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" />
+          <input value={payee} onChange={(e) => setPayee(e.target.value)} className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" />
         </label>
         <label className="text-xs text-gray-600">
           Store hours (shown in app)
-          <input value={hours} onChange={(e) => setHours(e.target.value)}
-            className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" />
+          <input value={hours} onChange={(e) => setHours(e.target.value)} className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" />
+        </label>
+        <label className="text-xs text-gray-600">
+          Usual delivery fee
+          <input type="number" min="0" value={fee} onChange={(e) => setFee(e.target.value)} className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" />
         </label>
       </div>
       <div className="flex items-center justify-between">
@@ -460,8 +624,9 @@ function SettingsCard({ settings, onSave }: { settings: AppSettings; onSave: (p:
           Accept new orders from the app
         </label>
         <button
-          onClick={() => onSave({ upi_id: upi, upi_payee_name: payee, store_hours: hours, ordering_open: open })}
-          className="bg-emerald-600 text-white rounded-lg px-4 py-2 text-sm font-semibold">
+          onClick={() => onSave({ upi_id: upi, upi_payee_name: payee, store_hours: hours, ordering_open: open, delivery_fee: fee === '' ? null : Number(fee) })}
+          className="bg-emerald-600 text-white rounded-lg px-4 py-2 text-sm font-semibold"
+        >
           Save
         </button>
       </div>
