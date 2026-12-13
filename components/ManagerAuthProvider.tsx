@@ -4,6 +4,8 @@ import { createContext, useContext, useState, useEffect, ReactNode } from 'react
 
 interface ManagerAuthContextType {
   isAuthenticated: boolean;
+  /** Signed manager-tier token from /api/login, sent as a Bearer token to server routes. */
+  token: string | null;
   /** Returns true on success, false on bad password, throws on network/server error. */
   login: (password: string) => Promise<boolean>;
   logout: () => void;
@@ -18,15 +20,16 @@ const SESSION_KEY = 'pharmacy_manager_session';
 export function ManagerAuthProvider({ children }: { children: ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [token, setToken] = useState<string | null>(null);
 
   useEffect(() => {
     const session = localStorage.getItem(SESSION_KEY);
     if (session) {
       try {
-        const { expiry, token } = JSON.parse(session);
-        // Sessions without a token predate the /api/db gateway: log in again.
-        if (typeof expiry === 'number' && Date.now() < expiry && typeof token === 'string') {
+        const { expiry, token: storedToken } = JSON.parse(session);
+        if (typeof expiry === 'number' && Date.now() < expiry) {
           setIsAuthenticated(true);
+          setToken(typeof storedToken === 'string' ? storedToken : null);
         } else {
           localStorage.removeItem(SESSION_KEY);
         }
@@ -53,16 +56,17 @@ export function ManagerAuthProvider({ children }: { children: ReactNode }) {
       throw new Error(json?.error || 'Login failed');
     }
     const json = await res.json().catch(() => ({}));
-    if (typeof json?.token !== 'string') throw new Error('Login failed: no session token');
-    // The token lets /api/db and other server routes check the manager login.
-    const session = { expiry: Date.now() + SESSION_DURATION, token: json.token };
+    const newToken: string | null = typeof json?.token === 'string' ? json.token : null;
+    const session = { expiry: Date.now() + SESSION_DURATION, token: newToken };
     localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    setToken(newToken);
     setIsAuthenticated(true);
     return true;
   };
 
   const logout = () => {
     localStorage.removeItem(SESSION_KEY);
+    setToken(null);
     setIsAuthenticated(false);
   };
 
@@ -75,7 +79,7 @@ export function ManagerAuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <ManagerAuthContext.Provider value={{ isAuthenticated, login, logout }}>
+    <ManagerAuthContext.Provider value={{ isAuthenticated, token, login, logout }}>
       {children}
     </ManagerAuthContext.Provider>
   );

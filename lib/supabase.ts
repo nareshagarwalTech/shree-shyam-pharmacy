@@ -36,11 +36,22 @@ export function currentStaffToken(): string | null {
 
 const isBrowser = typeof window !== 'undefined';
 
-const gatewayFetch: typeof fetch = (input, init) => {
+let reloading = false;
+
+const gatewayFetch: typeof fetch = async (input, init) => {
   const headers = new Headers(init?.headers);
   const token = currentStaffToken();
   if (token) headers.set('x-staff-token', token);
-  return fetch(input, { ...init, headers });
+  const res = await fetch(input, { ...init, headers });
+  // Missing, expired or old (pre-gateway) session: clear it and reload so the
+  // page shows the password screen again instead of empty lists.
+  if (res.status === 401 && !reloading) {
+    reloading = true;
+    const key = window.location.pathname.startsWith('/manager') ? MANAGER_SESSION_KEY : STAFF_SESSION_KEY;
+    window.localStorage.removeItem(key);
+    window.location.reload();
+  }
+  return res;
 };
 
 export const supabase = isBrowser
