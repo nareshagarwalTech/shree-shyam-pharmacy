@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 
+import { clientIp, isLockedOut, passwordMatches, recordFailure, WINDOW_MINUTES } from '@/lib/login-guard';
 import { issueStaffToken } from '@/lib/staff-token';
 
 const TOKEN_TTL_MS = { staff: 24 * 60 * 60 * 1000, manager: 12 * 60 * 60 * 1000 } as const;
@@ -14,9 +15,11 @@ const TOKEN_TTL_MS = { staff: 24 * 60 * 60 * 1000, manager: 12 * 60 * 60 * 1000 
  * non-NEXT_PUBLIC env vars and are NOT shipped in the JS bundle.
  *
  * This is a single-pharmacy app with two shared passwords (staff + manager).
- * Not a multi-tenant identity system. No rate limiting; relies on HTTPS +
- * platform edge protections.
+ * Not a multi-tenant identity system. Wrong guesses are limited per IP
+ * address (lib/login-guard.ts, migration 039).
  */
+export const runtime = 'nodejs';
+
 export async function POST(req: Request) {
   let body: { password?: string; tier?: 'staff' | 'manager' } = {};
   try {
@@ -36,7 +39,16 @@ export async function POST(req: Request) {
     );
   }
 
-  if (typeof body.password !== 'string' || body.password !== expected) {
+  const ip = clientIp(req);
+  if (await isLockedOut(ip)) {
+    return NextResponse.json(
+      { ok: false, error: `Too many wrong passwords. Try again in ${WINDOW_MINUTES} minutes.` },
+      { status: 429, headers: { 'Retry-After': String(WINDOW_MINUTES * 60) } },
+    );
+  }
+
+  if (!passwordMatches(body.password, expected)) {
+    await recordFailure(ip, tier);
     return NextResponse.json({ ok: false, error: 'Incorrect password' }, { status: 401 });
   }
 

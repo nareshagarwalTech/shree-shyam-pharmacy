@@ -8,7 +8,47 @@ import { createClient } from '@supabase/supabase-js';
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co';
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key';
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+// In the browser, staff and manager pages reach the database only through
+// the logged-in gateway /api/db (app/api/db/[...path]/route.ts), which checks
+// the token from /api/login and uses the server-only service-role key. The
+// public anon key alone cannot read staff tables once migration 039 is applied.
+const STAFF_SESSION_KEY = 'pharmacy_session';
+const MANAGER_SESSION_KEY = 'pharmacy_manager_session';
+
+function sessionToken(key: string): string | null {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const { expiry, token } = JSON.parse(raw);
+    return typeof token === 'string' && typeof expiry === 'number' && Date.now() < expiry ? token : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Manager token on /manager pages (falls back to staff), staff token elsewhere. */
+export function currentStaffToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  const staff = sessionToken(STAFF_SESSION_KEY);
+  const manager = sessionToken(MANAGER_SESSION_KEY);
+  return window.location.pathname.startsWith('/manager') ? manager ?? staff : staff ?? manager;
+}
+
+const isBrowser = typeof window !== 'undefined';
+
+const gatewayFetch: typeof fetch = (input, init) => {
+  const headers = new Headers(init?.headers);
+  const token = currentStaffToken();
+  if (token) headers.set('x-staff-token', token);
+  return fetch(input, { ...init, headers });
+};
+
+export const supabase = isBrowser
+  ? createClient(`${window.location.origin}/api/db`, supabaseAnonKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      global: { fetch: gatewayFetch },
+    })
+  : createClient(supabaseUrl, supabaseAnonKey);
 
 // ---------------------------------------------------------------------------
 // Database types — mirror of supabase/migrations/001_groups_and_sales.sql

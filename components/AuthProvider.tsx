@@ -28,9 +28,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (session) {
       try {
         const { expiry, token: storedToken } = JSON.parse(session);
-        if (typeof expiry === 'number' && Date.now() < expiry) {
+        // A session without a token predates the /api/db gateway: the
+        // database would refuse it, so ask for the password again.
+        if (typeof expiry === 'number' && Date.now() < expiry && typeof storedToken === 'string') {
           setIsAuthenticated(true);
-          setToken(typeof storedToken === 'string' ? storedToken : null);
+          setToken(storedToken);
         } else {
           localStorage.removeItem(SESSION_KEY);
         }

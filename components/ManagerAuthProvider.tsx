@@ -23,8 +23,9 @@ export function ManagerAuthProvider({ children }: { children: ReactNode }) {
     const session = localStorage.getItem(SESSION_KEY);
     if (session) {
       try {
-        const { expiry } = JSON.parse(session);
-        if (typeof expiry === 'number' && Date.now() < expiry) {
+        const { expiry, token } = JSON.parse(session);
+        // Sessions without a token predate the /api/db gateway: log in again.
+        if (typeof expiry === 'number' && Date.now() < expiry && typeof token === 'string') {
           setIsAuthenticated(true);
         } else {
           localStorage.removeItem(SESSION_KEY);
@@ -51,7 +52,10 @@ export function ManagerAuthProvider({ children }: { children: ReactNode }) {
       const json = await res.json().catch(() => ({}));
       throw new Error(json?.error || 'Login failed');
     }
-    const session = { expiry: Date.now() + SESSION_DURATION };
+    const json = await res.json().catch(() => ({}));
+    if (typeof json?.token !== 'string') throw new Error('Login failed: no session token');
+    // The token lets /api/db and other server routes check the manager login.
+    const session = { expiry: Date.now() + SESSION_DURATION, token: json.token };
     localStorage.setItem(SESSION_KEY, JSON.stringify(session));
     setIsAuthenticated(true);
     return true;
