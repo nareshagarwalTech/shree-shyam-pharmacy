@@ -16,6 +16,7 @@ import {
   BarChart3,
   FileText,
   Ticket,
+  Coins,
 } from 'lucide-react';
 import { PHARMACY_INFO } from '@/lib/constants';
 
@@ -36,6 +37,14 @@ const TILES: Tile[] = [
     icon: Ticket,
     iconBg: 'bg-lime-100',
     iconColor: 'text-lime-700',
+  },
+  {
+    href: '/manager/points',
+    title: 'App Points Tracker',
+    desc: 'Every customer\'s points and reward swaps. Add or take away points by hand, with a logged reason.',
+    icon: Coins,
+    iconBg: 'bg-amber-100',
+    iconColor: 'text-amber-700',
   },
   {
     href: '/manager/daily-book',
