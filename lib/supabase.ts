@@ -571,9 +571,16 @@ export interface AppOrder {
   payment_method: 'upi' | 'cash';
   payment_status: AppPaymentStatus;
   items_text: string | null;
+  /** Items picked from the medicine directory (migration 029). */
+  items: AppOrderItem[];
   prescription_paths: string[];
   customer_note: string | null;
   delivery_address: string | null;
+  /** Saved address the order was sent to, with its map pin (migration 043). */
+  address_id?: string | null;
+  delivery_landmark?: string | null;
+  delivery_lat?: number | null;
+  delivery_lng?: number | null;
   contact_name: string | null;
   contact_phone: string | null;
   quoted_amount: number | null;
@@ -581,13 +588,189 @@ export interface AppOrder {
   staff_note: string | null;
   upi_ref: string | null;
   cancel_reason: string | null;
+  /** Coupon used at checkout (migration 030). */
+  offer_id: string | null;
+  coupon_code: string | null;
+  /** Discount line, set when the pharmacist prices the order. */
+  discount_amount: number;
+  /** Itemised estimate (migration 036); empty for a single-amount quote. */
+  estimate_items: AppEstimateItem[];
+  quoted_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface AppEstimateItem {
+  name: string;
+  qty: number;
+  unit_price: number;
+  /** False = not in stock; shown struck out and not charged. */
+  available: boolean;
+  medicine_id: string | null;
+  pack_size: string | null;
+  /** The requested medicine this line replaces, if any. */
+  substitute_for: string | null;
+  note: string | null;
+}
+
+export interface AppOrderItem {
+  medicine_id: string | null;
+  name: string;
+  composition?: string | null;
+  pack_size?: string | null;
+  qty: number;
+  rx_required?: boolean;
+  unit_price?: number | null;
 }
 
 /** Shape returned by GET /api/online-orders. */
 export interface AppOrderWithFiles extends AppOrder {
   prescription_urls: string[];
+  /** Orders this customer has placed (cancelled ones excluded); null if unknown. */
+  customer_orders: number | null;
+  offer: Pick<AppOffer, 'title' | 'discount_type' | 'discount_value' | 'max_discount' | 'min_order'> | null;
+}
+
+export type AppDiscountType = 'percent' | 'flat';
+
+/** Manager-created offer / coupon (migration 030). */
+export interface AppOffer {
+  id: string;
+  title: string;
+  message: string | null;
+  image_url: string | null;
+  /** Upper-case letters and digits; null for an offer with no code. */
+  code: string | null;
+  discount_type: AppDiscountType;
+  discount_value: number;
+  max_discount: number | null;
+  min_order: number;
+  valid_from: string;
+  valid_to: string | null;
+  per_customer_limit: number;
+  total_limit: number | null;
+  first_order_only: boolean;
+  /** NULL = all app customers; otherwise a customer group. */
+  audience_group_id: string | null;
+  is_active: boolean;
+  /** Push to opted-in customers when it goes live (migration 031). */
+  push_enabled: boolean;
+  pushed_at: string | null;
+  pushed_count: number | null;
+  /** Set = a reward bought with loyalty points; such an offer has no code (migration 035). */
+  points_cost: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Shape returned by GET /api/offers. */
+export interface AppOfferWithStats extends AppOffer {
+  uses: number;
+  customers: number;
+  discount_given: number;
+  /** Rewards only: codes swapped for points, and how many were used on an order. */
+  swapped: number;
+  points_spent: number;
+}
+
+/** Loyalty totals for the manager (view app_points_summary, migration 035). */
+export interface AppPointsSummary {
+  issued: number;
+  redeemed: number;
+  outstanding: number;
+  members: number;
+}
+
+/** Manager points tracker (migration 041, view app_points_customers). */
+export interface AppPointsCustomer {
+  user_id: string;
+  name: string | null;
+  phone: string;
+  joined_at: string;
+  balance: number;
+  earned: number;
+  referral: number;
+  redeemed: number;
+  taken_back: number;
+  adjusted: number;
+  expiring_soon: number;
+  expired: number;
+  adjust_count: number;
+  last_activity: string | null;
+}
+
+export type AppPointsKind = 'earn' | 'redeem' | 'reverse' | 'adjust' | 'referral';
+
+/** One ledger row (view app_points_history, migration 041). */
+export interface AppPointsHistoryRow {
+  id: string;
+  user_id: string;
+  name: string | null;
+  phone: string;
+  kind: AppPointsKind;
+  points: number;
+  remaining: number;
+  expires_at: string | null;
+  note: string | null;
+  adjusted_by: string | null;
+  admin_reason: string | null;
+  created_at: string;
+  order_no: number | null;
+  order_id: string | null;
+  reward_code_id: string | null;
+  reward_code: string | null;
+  referral_id: string | null;
+  bill_no: string | null;
+  receipt_id?: string | null;
+}
+
+/** A customer's shop receipt claim (view app_receipt_queue, migration 042). */
+export interface AppReceiptClaim {
+  id: string;
+  user_id: string;
+  name: string | null;
+  phone: string;
+  bill_no: string;
+  bill_date: string;
+  amount: number;
+  photo_paths: string[];
+  photo_urls: string[];
+  status: 'pending' | 'approved' | 'rejected';
+  sale_id: string | null;
+  points: number | null;
+  reject_reason: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+  /** Best shop-bill match: same bill number, else same day and amount. */
+  match_sale_id: string | null;
+  match_bill_no: string | null;
+  match_date: string | null;
+  match_amount: number | null;
+  match_phone: string | null;
+  match_by_number: boolean | null;
+  /** Someone already earning points on the matched bill. */
+  match_points_owner: string | null;
+}
+
+/** One reward swap (view app_points_redemptions, migration 041). */
+export interface AppPointsRedemption {
+  id: string;
+  code: string;
+  user_id: string;
+  name: string | null;
+  phone: string;
+  offer_id: string;
+  reward_title: string | null;
+  points_spent: number;
+  created_at: string;
+  expires_at: string;
+  order_id: string | null;
+  order_no: number | null;
+  order_status: string | null;
+  refunded_at: string | null;
+  refunded_by: string | null;
+  status: 'unused' | 'used' | 'expired' | 'refunded';
 }
 
 export interface AppSettings {
@@ -599,5 +782,64 @@ export interface AppSettings {
   store_phone: string | null;
   store_hours: string | null;
   ordering_open: boolean;
+  /** Delivery area (migration 043): pin within radius of the shop, else pincode rules. */
+  store_lat?: number;
+  store_lng?: number;
+  delivery_radius_km?: number;
+  delivery_pincode_prefixes?: string[];
+  delivery_extra_pincodes?: string[];
+  /** Store-wide cap on any coupon, % of the order (migration 030). */
+  max_discount_percent: number;
+  /** Loyalty points (migration 035). */
+  points_enabled: boolean;
+  points_per_rupee: number;
+  points_expiry_days: number;
+  /** Shop-counter bills earn too (migration 037). */
+  points_counter_bills: boolean;
+  /** Refer a friend (migration 040). */
+  referral_enabled: boolean;
+  referral_points: number;
+  referral_min_order: number;
+  referral_daily_cap: number;
+  referral_max_per_customer: number;
   updated_at: string;
+}
+
+/** Customer-app chat message (migration 038). */
+export interface AppMessage {
+  id: string;
+  user_id: string;
+  sender: 'customer' | 'staff';
+  body: string | null;
+  photo_paths: string[];
+  order_id: string | null;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface AppMessageWithPhotos extends AppMessage {
+  photo_urls: string[];
+}
+
+/** Staff inbox row (view app_message_threads, migration 038). */
+export interface AppMessageThread {
+  user_id: string;
+  name: string | null;
+  phone: string;
+  last_body: string | null;
+  last_photos: number;
+  last_sender: 'customer' | 'staff';
+  last_at: string;
+  unread: number;
+  orders: number;
+}
+
+/** Manager stats for referrals (view app_referral_summary, migration 040). */
+export interface AppReferralSummary {
+  total: number;
+  pending: number;
+  rewarded: number;
+  lapsed: number;
+  first_order_value: number;
+  points_given: number;
 }

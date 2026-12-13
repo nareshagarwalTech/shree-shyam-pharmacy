@@ -1,3 +1,4 @@
+import { currentLocale, translate } from '@/lib/i18n';
 import type { AppOrder, OrderStatus, PaymentStatus } from '@/lib/supabase';
 
 export function formatRupees(value: number | null | undefined): string {
@@ -9,7 +10,7 @@ export function formatRupees(value: number | null | undefined): string {
 
 export function formatDateTime(iso: string): string {
   const d = new Date(iso);
-  return d.toLocaleString('en-IN', {
+  return d.toLocaleString(currentLocale(), {
     day: '2-digit',
     month: 'short',
     hour: 'numeric',
@@ -17,27 +18,20 @@ export function formatDateTime(iso: string): string {
   });
 }
 
-export function orderTotal(order: Pick<AppOrder, 'quoted_amount' | 'delivery_fee'>): number | null {
+export function orderTotal(
+  order: Pick<AppOrder, 'quoted_amount' | 'delivery_fee'> & Partial<Pick<AppOrder, 'discount_amount'>>,
+): number | null {
   if (order.quoted_amount == null) return null;
-  return Number(order.quoted_amount) + Number(order.delivery_fee ?? 0);
+  return Number(order.quoted_amount) - Number(order.discount_amount ?? 0) + Number(order.delivery_fee ?? 0);
 }
 
-export const STATUS_LABEL: Record<OrderStatus, string> = {
-  placed: 'Waiting for price',
-  quoted: 'Price ready — please confirm',
-  confirmed: 'Confirmed',
-  ready: 'Ready for pickup',
-  out_for_delivery: 'Out for delivery',
-  completed: 'Completed',
-  cancelled: 'Cancelled',
-};
+export function statusLabel(status: OrderStatus): string {
+  return translate(`status.${status}`);
+}
 
-export const PAYMENT_LABEL: Record<PaymentStatus, string> = {
-  unpaid: 'Not paid',
-  claimed: 'Payment being verified',
-  paid: 'Paid',
-  refunded: 'Refunded',
-};
+export function paymentLabel(status: PaymentStatus): string {
+  return translate(`pay.${status}`);
+}
 
 /** Normalise user input to an E.164 Indian mobile number (+91XXXXXXXXXX). */
 export function toIndianE164(input: string): string | null {

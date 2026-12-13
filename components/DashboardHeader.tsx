@@ -30,6 +30,7 @@ import {
   Wallet,
   Banknote,
   CheckCircle,
+  MessagesSquare,
   ShoppingBag,
 } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
@@ -91,6 +92,7 @@ const GROUPS: NavGroup[] = [
     icon: Users,
     items: [
       { href: '/dashboard/online-orders',       label: 'Online Orders',    desc: 'Orders from the customer app', icon: ShoppingBag },
+      { href: '/dashboard/messages',            label: 'App Messages',     desc: 'Chats from the customer app',  icon: MessagesSquare },
       { href: '/dashboard/customers',           label: 'All Customers',    desc: 'Master list',              icon: Users },
       { href: '/dashboard/top-customers',       label: 'Top Customers',    desc: 'Ranked by spend',          icon: Trophy },
       { href: '/dashboard/groups',              label: 'Groups',           desc: 'Tags + segmentation',      icon: Tags },

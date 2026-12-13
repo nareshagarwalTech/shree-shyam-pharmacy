@@ -40,12 +40,35 @@ npx eslint .
 
 ## Building for the stores
 
-Uses EAS (cloud builds, no Mac needed for iOS):
+Uses EAS (cloud builds, no Mac needed for iOS). Profiles are in [`eas.json`](eas.json):
+`preview` makes an installable APK for testers, `production` makes store builds
+(build numbers go up automatically; the store version is `version` in `app.config.ts`).
+
+One-time setup (needs the pharmacy's Expo, Apple and Google accounts):
 
 ```bash
-npx eas-cli@latest build --platform android   # .aab for Play Store
-npx eas-cli@latest build --platform ios       # needs an Apple Developer account
+npx eas-cli@latest login
+npx eas-cli@latest init                      # creates the EAS project; put its id in EAS_PROJECT_ID
+npx eas-cli@latest env:create --environment production --name EXPO_PUBLIC_SUPABASE_URL --value https://<ref>.supabase.co
+npx eas-cli@latest env:create --environment production --name EXPO_PUBLIC_SUPABASE_ANON_KEY --value <publishable key>
+npx eas-cli@latest env:create --environment production --name EAS_PROJECT_ID --value <uuid>
+npx eas-cli@latest env:create --environment production --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json
+npx eas-cli@latest credentials                # iOS: let EAS make certificates + the APNs push key
 ```
 
-Before launch: real SMS provider for OTP (e.g. MSG91/Twilio in Supabase Auth),
-privacy policy URL, app icon/splash artwork, and the UPI ID set in the dashboard.
+Repeat the `env:create` lines for `--environment preview` (point it at the DEV project).
+
+Each release:
+
+```bash
+npx eas-cli@latest build --profile production --platform all
+npx eas-cli@latest submit --profile production --platform android   # Play internal track, as a draft
+npx eas-cli@latest submit --profile production --platform ios       # TestFlight / App Store Connect
+```
+
+Store requirements already in the app: in-app account deletion (Account, Delete
+account; server side is `/api/account/delete`, migration 034), privacy policy at
+`/privacy`, account-deletion page at `/delete-account`, no microphone or broad
+storage permissions. Before launch the live Supabase project needs migrations
+028 to 034, a phone OTP provider (MSG91 or Twilio) and a test phone number with
+a fixed code for App Review.

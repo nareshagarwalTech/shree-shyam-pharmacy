@@ -8,11 +8,13 @@ import brand from './brand.json';
 const config: ExpoConfig = {
   name: brand.displayName,
   slug: 'shree-shyam-pharmacy',
-  version: '0.1.0',
+  // Store version. Build numbers (iOS buildNumber, Android versionCode) are
+  // kept by EAS (appVersionSource: remote) and go up on every production build.
+  version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/images/icon.png',
   scheme: brand.scheme,
-  userInterfaceStyle: 'light',
+  userInterfaceStyle: 'dark',
   ios: {
     bundleIdentifier: brand.bundleId,
     supportsTablet: false,
@@ -30,6 +32,10 @@ const config: ExpoConfig = {
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
     predictiveBackGestureEnabled: false,
+    // Nothing in the app records audio or needs broad storage access.
+    blockedPermissions: ['android.permission.RECORD_AUDIO', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE'],
+    // Firebase config for Android push (EAS file variable GOOGLE_SERVICES_JSON).
+    ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
   },
   web: {
     output: 'single',
@@ -46,13 +52,37 @@ const config: ExpoConfig = {
       },
     ],
     [
-      'expo-image-picker',
+      'expo-notifications',
       {
-        photosPermission: `${brand.displayName} needs your photos so you can attach a prescription to your order.`,
-        cameraPermission: `${brand.displayName} uses the camera to photograph your prescription.`,
+        color: brand.primaryColor,
       },
     ],
+    [
+      'expo-image-picker',
+      {
+        photosPermission: `${brand.displayName} opens your photos so you can attach a prescription or save a medical report.`,
+        cameraPermission: `${brand.displayName} uses the camera to photograph your prescription or a medical report.`,
+        // No video recording, so don't ask for the microphone.
+        microphonePermission: false,
+      },
+    ],
+    [
+      'expo-location',
+      {
+        locationWhenInUsePermission: `${brand.displayName} uses your location to put the delivery pin on the map. It is only used while you add an address.`,
+      },
+    ],
+    // Delivery-address map: Google Maps on Android needs a key
+    // (GOOGLE_MAPS_ANDROID_KEY, Maps SDK for Android, restricted to this app).
+    // iOS uses Apple Maps, which needs no key.
+    [
+      'react-native-maps',
+      process.env.GOOGLE_MAPS_ANDROID_KEY ? { androidGoogleMapsApiKey: process.env.GOOGLE_MAPS_ANDROID_KEY } : {},
+    ],
   ],
+  // Push notifications need an EAS project (eas init). Its ID comes from the
+  // environment so this file needs no edit: EAS_PROJECT_ID=<uuid>.
+  extra: process.env.EAS_PROJECT_ID ? { eas: { projectId: process.env.EAS_PROJECT_ID } } : {},
   experiments: {
     typedRoutes: true,
     reactCompiler: true,

@@ -1,25 +1,28 @@
 import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { StatusPill } from '@/components/status-pill';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, ErrorText, Field, Screen } from '@/components/ui';
+import { Badge, Button, Card, ErrorText, Field, Icon, MainAction, Screen, SectionTitle } from '@/components/ui';
 import { BRAND } from '@/config/brand';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { formatDateTime, formatRupees, orderTotal, PAYMENT_LABEL } from '@/lib/format';
+import { formatDateTime, formatRupees, orderTotal, paymentLabel } from '@/lib/format';
+import { OrderSteps } from '@/components/order-steps';
 import { useOrder } from '@/lib/orders';
 import { signedPrescriptionUrls } from '@/lib/prescriptions';
 import { useAppSettings } from '@/lib/settings';
-import { supabase, type AppOrder } from '@/lib/supabase';
+import { supabase, type AppOrder, type EstimateItem } from '@/lib/supabase';
 import { openUpiApp } from '@/lib/upi';
 import { openWhatsApp } from '@/lib/whatsapp';
+import { useT } from '@/lib/i18n';
 
 export default function OrderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const t = useT();
   const theme = useTheme();
   const settings = useAppSettings();
   const { order, setOrder, loading, reload } = useOrder(id);
@@ -38,15 +41,15 @@ export default function OrderDetailScreen() {
 
   if (loading && !order) {
     return (
-      <Screen>
+      <Screen tabs={false}>
         <ActivityIndicator />
       </Screen>
     );
   }
   if (!order) {
     return (
-      <Screen>
-        <ThemedText>Order not found.</ThemedText>
+      <Screen tabs={false}>
+        <ThemedText>{t('order.notFound')}</ThemedText>
       </Screen>
     );
   }
@@ -79,70 +82,110 @@ export default function OrderDetailScreen() {
       orderNo: order.order_no,
     });
     if (!opened) {
-      setNotice(`No UPI app found. Pay ${formatRupees(total)} to ${upiId} from any UPI app, then enter the reference below.`);
+      setNotice(t('order.noUpiApp', { amount: formatRupees(total), id: upiId }));
     }
   }
 
   return (
-    <Screen onRefresh={reload} refreshing={loading}>
-      <View style={{ gap: Spacing.one }}>
-        <ThemedText type="title">Order #{order.order_no}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          Placed {formatDateTime(order.created_at)} · {order.fulfilment === 'delivery' ? 'Home delivery' : 'Store pickup'}
+    <Screen onRefresh={reload} refreshing={loading} tabs={false}>
+      <View style={{ gap: 6 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <ThemedText type="label" themeColor="primary">
+            {total != null && order.status === 'quoted' ? t('live.quoted') : t('order.no', { no: order.order_no })}
+          </ThemedText>
+          <StatusPill status={order.status} />
+        </View>
+        <ThemedText type="hero" style={{ fontSize: total != null ? 52 : 36, lineHeight: total != null ? 56 : 40 }}>
+          {total != null ? formatRupees(total) : t('order.beingChecked')}
         </ThemedText>
-        <StatusPill status={order.status} />
+        <ThemedText type="small" themeColor="textSecondary">
+          {Number(order.delivery_fee ?? 0) > 0 ? t('order.inclDelivery', { amount: formatRupees(order.delivery_fee) }) : ''}
+          {t('order.placedAt', { when: formatDateTime(order.created_at) })} ·{' '}
+          {t(order.fulfilment === 'delivery' ? 'home.homeDelivery' : 'home.pickupAtStore')}
+        </ThemedText>
       </View>
 
+      <OrderSteps status={order.status} />
+
       {order.status === 'placed' ? (
-        <Card style={{ backgroundColor: theme.primarySoft, borderColor: theme.primarySoft }}>
-          <ThemedText type="smallBold">The pharmacist is checking your order.</ThemedText>
-          <ThemedText type="small">You&apos;ll see the price here once it&apos;s ready. Pull down to refresh.</ThemedText>
+        <Card tone="hint">
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            <Icon name="eye" size={18} color={theme.primary} />
+            <ThemedText type="smallBold" themeColor="primaryText" style={{ flex: 1 }}>
+              {t('order.checking')}
+            </ThemedText>
+          </View>
+          <ThemedText type="small" themeColor="primaryText">
+            {t('order.checkingHint')}
+          </ThemedText>
+        </Card>
+      ) : null}
+
+      {order.coupon_code && total == null && order.status !== 'cancelled' ? (
+        <Card tone="hint" style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+          <Icon name="pricetag" size={18} color={theme.primary} />
+          <ThemedText type="small" themeColor="primaryText" style={{ flex: 1 }}>
+            {t('order.couponPending', { code: order.coupon_code })}
+          </ThemedText>
         </Card>
       ) : null}
 
       {total != null ? (
         <Card>
-          <ThemedText type="subtitle">Price</ThemedText>
-          <Row label="Medicines" value={formatRupees(order.quoted_amount)} />
-          {Number(order.delivery_fee ?? 0) > 0 ? <Row label="Delivery" value={formatRupees(order.delivery_fee)} /> : null}
-          <Row label="Total" value={formatRupees(total)} bold />
-          <Row label="Payment" value={`${order.payment_method === 'upi' ? 'UPI' : 'Cash'} · ${PAYMENT_LABEL[order.payment_status]}`} />
-          {order.staff_note ? (
-            <ThemedText type="small" style={{ marginTop: Spacing.one }}>
-              Pharmacist: {order.staff_note}
-            </ThemedText>
+          <SectionTitle icon="receipt" title={t('order.price')} />
+          {order.estimate_items?.length ? <EstimateLines items={order.estimate_items} /> : null}
+          <Row label={t('home.medicines')} value={formatRupees(order.quoted_amount)} />
+          {order.coupon_code && Number(order.discount_amount ?? 0) > 0 ? (
+            <Row label={t('order.discount', { code: order.coupon_code })} value={`− ${formatRupees(order.discount_amount)}`} accent />
           ) : null}
+          {Number(order.delivery_fee ?? 0) > 0 ? <Row label={t('home.delivery')} value={formatRupees(order.delivery_fee)} /> : null}
+          <Row label={t('order.total')} value={formatRupees(total)} bold />
+          <Row
+            label={t('home.payment')}
+            value={`${order.payment_method === 'upi' ? 'UPI' : t('order.cash')} · ${paymentLabel(order.payment_status)}`}
+          />
+        </Card>
+      ) : null}
+
+      {order.staff_note ? (
+        <Card tone="hint" style={{ flexDirection: 'row', gap: 10 }}>
+          <Icon name="chatbubble-ellipses" size={18} color={theme.primary} />
+          <ThemedText type="small" themeColor="primaryText" style={{ flex: 1 }}>
+            {order.staff_note}
+          </ThemedText>
         </Card>
       ) : null}
 
       {awaitingUpi ? (
-        <Card style={{ borderColor: theme.primary }}>
-          <ThemedText type="subtitle">Pay {formatRupees(total)} by UPI</ThemedText>
+        <Card>
+          <SectionTitle icon="phone-portrait" title={t('order.payByUpi')} />
           {upiId ? (
             <>
-              <Button title="Pay with UPI app" onPress={payNow} />
+              <MainAction title={t('order.pay', { amount: formatRupees(total) })} onPress={payNow} />
               <View style={styles.upiRow}>
                 <ThemedText type="small" themeColor="textSecondary" style={{ flex: 1 }}>
-                  UPI ID: {upiId}
+                  {t('order.upiId', { id: upiId })}
                 </ThemedText>
                 <Button
-                  title="Copy"
+                  title={t('order.copy')}
+                  icon="copy-outline"
                   variant="secondary"
                   style={{ minHeight: 36 }}
-                  onPress={() => Clipboard.setStringAsync(upiId).then(() => setNotice('UPI ID copied.'))}
+                  onPress={() => Clipboard.setStringAsync(upiId).then(() => setNotice(t('order.copied')))}
                 />
               </View>
               {notice ? <ThemedText type="small">{notice}</ThemedText> : null}
               <Field
-                label="UPI reference number (UTR)"
-                hint="After paying, copy the 12-digit reference from your UPI app so we can match your payment."
+                label={t('order.utr')}
+                hint={t('order.utrHint')}
                 keyboardType="number-pad"
                 value={utr}
                 onChangeText={setUtr}
                 maxLength={22}
               />
               <Button
-                title="I've paid"
+                title={t('order.paid')}
+                icon="checkmark-circle-outline"
                 variant="secondary"
                 disabled={utr.trim().length < 6}
                 loading={busy === 'claim'}
@@ -150,21 +193,29 @@ export default function OrderDetailScreen() {
               />
             </>
           ) : (
-            <ThemedText type="small">UPI payments are being set up. Please pay at the store or ask us on WhatsApp.</ThemedText>
+            <ThemedText type="small">{t('order.upiSoon')}</ThemedText>
           )}
         </Card>
       ) : null}
 
       {order.status === 'quoted' && order.payment_method === 'cash' ? (
-        <Button
-          title={`Confirm order (${formatRupees(total)})`}
+        <MainAction
+          title={t('order.confirm', { amount: formatRupees(total) })}
           loading={busy === 'accept'}
           onPress={() => run('accept', 'app_accept_quote', { p_order_id: order.id })}
         />
       ) : null}
 
       <Card>
-        <ThemedText type="subtitle">What you sent</ThemedText>
+        <SectionTitle icon="paper-plane" title={t('order.sent')} />
+        {order.items?.map((it, i) => (
+          <View key={`${it.medicine_id ?? it.name}-${i}`} style={styles.row}>
+            <ThemedText>
+              {it.name} <ThemedText themeColor="textSecondary">× {it.qty}</ThemedText>
+            </ThemedText>
+            {it.rx_required ? <Badge label="Rx" tone="rx" /> : null}
+          </View>
+        ))}
         {order.items_text ? <ThemedText>{order.items_text}</ThemedText> : null}
         {photoUrls.length > 0 ? (
           <View style={styles.photoRow}>
@@ -175,12 +226,12 @@ export default function OrderDetailScreen() {
         ) : null}
         {order.customer_note ? (
           <ThemedText type="small" themeColor="textSecondary">
-            Note: {order.customer_note}
+            {t('order.note', { note: order.customer_note })}
           </ThemedText>
         ) : null}
         {order.delivery_address ? (
           <ThemedText type="small" themeColor="textSecondary">
-            Deliver to: {order.delivery_address}
+            {t('order.deliverTo', { address: order.delivery_address })}
           </ThemedText>
         ) : null}
         {order.cancel_reason ? (
@@ -193,15 +244,22 @@ export default function OrderDetailScreen() {
       <ErrorText>{error}</ErrorText>
 
       <Button
-        title="Ask about this order on WhatsApp"
+        title={t('chat.askOrder')}
+        icon="chatbubbles-outline"
+        onPress={() => router.push({ pathname: '/chat', params: { order: order.id, orderNo: String(order.order_no) } })}
+      />
+      <Button
+        title={t('order.askWa')}
+        icon="logo-whatsapp"
         variant="secondary"
         onPress={() =>
-          openWhatsApp(settings?.store_phone ?? BRAND.pharmacyPhone, `Hello, I have a question about my order #${order.order_no}.`)
+          openWhatsApp(settings?.store_phone ?? BRAND.pharmacyPhone, t('order.waText', { no: order.order_no }))
         }
       />
       {canCancel ? (
         <Button
-          title="Cancel order"
+          title={t('order.cancel')}
+          icon="close-circle-outline"
           variant="danger"
           loading={busy === 'cancel'}
           onPress={() => run('cancel', 'app_cancel_order', { p_order_id: order.id })}
@@ -211,19 +269,71 @@ export default function OrderDetailScreen() {
   );
 }
 
-function Row({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
+function EstimateLines({ items }: { items: EstimateItem[] }) {
+  const t = useT();
+  const theme = useTheme();
+  const missing = items.filter((it) => !it.available).length;
+  return (
+    <View style={[styles.lines, { borderColor: theme.border }]}>
+      {items.map((it, i) => {
+        const off = !it.available;
+        return (
+          <View key={`${it.name}-${i}`} style={styles.line}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <ThemedText
+                type="smallBold"
+                themeColor={off ? 'textSecondary' : 'text'}
+                style={off ? styles.struck : undefined}>
+                {it.name}
+                {it.pack_size ? ` · ${it.pack_size}` : ''}
+              </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {off ? t('est.unavailable') : t('est.qtyPrice', { qty: it.qty, price: formatRupees(it.unit_price) })}
+              </ThemedText>
+              {it.substitute_for ? (
+                <ThemedText type="small" themeColor="primary">
+                  {t('est.insteadOf', { name: it.substitute_for })}
+                </ThemedText>
+              ) : null}
+              {it.note ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {it.note}
+                </ThemedText>
+              ) : null}
+            </View>
+            <ThemedText type="small" themeColor={off ? 'textSecondary' : undefined} style={off ? styles.struck : undefined}>
+              {formatRupees(it.qty * it.unit_price)}
+            </ThemedText>
+          </View>
+        );
+      })}
+      {missing > 0 ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {t(missing === 1 ? 'est.missing_one' : 'est.missing_other', { count: missing })}
+        </ThemedText>
+      ) : null}
+    </View>
+  );
+}
+
+function Row({ label, value, bold, accent }: { label: string; value: string; bold?: boolean; accent?: boolean }) {
   return (
     <View style={styles.row}>
-      <ThemedText type={bold ? 'smallBold' : 'small'} themeColor={bold ? 'text' : 'textSecondary'}>
+      <ThemedText type={bold ? 'smallBold' : 'small'} themeColor={accent ? 'primary' : bold ? 'text' : 'textSecondary'}>
         {label}
       </ThemedText>
-      <ThemedText type={bold ? 'smallBold' : 'small'}>{value}</ThemedText>
+      <ThemedText type={bold || accent ? 'smallBold' : 'small'} themeColor={accent ? 'primary' : undefined}>
+        {value}
+      </ThemedText>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', justifyContent: 'space-between' },
+  lines: { gap: Spacing.two, paddingBottom: Spacing.two, marginBottom: Spacing.one, borderBottomWidth: 1 },
+  line: { flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-start' },
+  struck: { textDecorationLine: 'line-through' },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
   upiRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   photoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   photo: { width: 96, height: 128, borderRadius: Radius.sm, borderWidth: 1 },
